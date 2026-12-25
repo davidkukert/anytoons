@@ -25,11 +25,55 @@ services:
     environment:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-anytoons}
       MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-anytoons_minio_secret}
+      MINIO_API_CORS_ALLOW_ORIGIN: "*"
     ports:
       - "9000:9000"
       - "9001:9001"
     volumes:
       - anytoons_minio:/data
+
+  minio-init:
+    image: pgsty/mc:latest
+    container_name: anytoons-minio-init
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 ${S3_ACCESS_KEY_ID:-anytoons} ${S3_SECRET_ACCESS_KEY:-anytoons_minio_secret}; do
+        echo 'Aguardando MinIO iniciar...';
+        sleep 2;
+      done;
+      mc mb --ignore-existing local/${S3_BUCKET:-anytoons-media};
+      mc anonymous set download local/${S3_BUCKET:-anytoons-media}/posters;
+      mc anonymous set download local/${S3_BUCKET:-anytoons-media}/banners;
+      mc anonymous set download local/${S3_BUCKET:-anytoons-media}/thumbnails;
+      mc anonymous set download local/${S3_BUCKET:-anytoons-media}/videos;
+      mc anonymous set download local/${S3_BUCKET:-anytoons-media}/hls;
+      mc anonymous set download local/${S3_BUCKET:-anytoons-media}/subtitles;
+      echo 'Bucket ${S3_BUCKET:-anytoons-media} pronto com leitura pública de mídia.';
+      "
+    restart: "no"
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    container_name: anytoons-worker
+    profiles: ["worker"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-anytoons}:${POSTGRES_PASSWORD:-anytoons_dev}@postgres:5432/${POSTGRES_DB:-anytoons}
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: ${S3_REGION:-auto}
+      S3_BUCKET: ${S3_BUCKET:-anytoons-media}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-anytoons}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-anytoons_minio_secret}
+      S3_PUBLIC_URL: ${S3_PUBLIC_URL:-http://localhost:9000/anytoons-media}
 
 volumes:
   anytoons_pgdata:

@@ -7,9 +7,11 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "turbo run dev",
+    "dev": "turbo run dev --filter=@anytoons/api --filter=@anytoons/web",
+    "dev:all": "turbo run dev",
     "dev:api": "bun run --filter @anytoons/api dev",
     "dev:web": "bun run --filter @anytoons/web dev",
+    "dev:worker": "bun run --filter @anytoons/worker dev",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "db:generate": "bun run --filter @anytoons/db generate",
@@ -18,6 +20,7 @@
     "db:studio": "bun run --filter @anytoons/db studio",
     "db:seed": "bun run --filter @anytoons/db seed",
     "infra:up": "docker compose up -d",
+    "infra:worker": "docker compose --profile worker up -d --build worker",
     "infra:down": "docker compose down"
   },
   "devDependencies": {

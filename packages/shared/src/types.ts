@@ -1,4 +1,12 @@
-import type { AgeRating, AudioType, MediaType, TitleStatus, UserRole, VideoFormat } from "./constants";
+import type {
+  AgeRating,
+  AudioType,
+  MediaJobStatus,
+  MediaType,
+  TitleStatus,
+  UserRole,
+  VideoFormat,
+} from "./constants";
 
 export interface GenreDTO {
   id: string;
@@ -209,4 +217,58 @@ export interface AdminStatsDTO {
   usersCount: number;
   commentsCount: number;
   totalViews: number;
+  pendingJobsCount?: number;
+}
+
+export interface StorageStatusDTO {
+  configured: boolean;
+  endpoint: string;
+  bucket: string;
+  publicUrl: string;
+}
+
+export interface PresignResponseDTO {
+  configured: boolean;
+  key: string;
+  uploadUrl: string | null;
+  publicUrl: string;
+  message?: string;
+}
+
+export interface MediaJobDTO {
+  id: string;
+  episodeId: string;
+  episodeNumber: number;
+  episodeTitle: string;
+  seasonNumber: number;
+  titleId: string;
+  titleName: string;
+  titleSlug: string;
+  rawStorageKey: string;
+  sourceLabel: string;
+  audioType: AudioType;
+  status: MediaJobStatus;
+  progressPercent: number;
+  currentStep: string;
+  outputPlaylistUrl: string | null;
+  outputThumbnailUrl: string | null;
+  outputMetadata: {
+    durationSeconds?: number;
+    sourceWidth?: number;
+    sourceHeight?: number;
+    renditions?: {
+      name: string;
+      height: number;
+      bitrateKbps: number;
+      playlistKey: string;
+    }[];
+    segmentCount?: number;
+  } | null;
+  errorMessage: string | null;
+  attempts: number;
+  maxAttempts: number;
+  startedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 }

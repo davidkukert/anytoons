@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Clapperboard,
+  Cpu,
   Eye,
   Film,
   MessageSquare,
@@ -67,6 +68,12 @@ export default function AdminDashboardPage() {
       icon: Eye,
       color: "text-sky-400",
     },
+    {
+      label: "Jobs FFmpeg Ativos",
+      value: stats?.pendingJobsCount ?? 0,
+      icon: Cpu,
+      color: "text-cyan-300",
+    },
   ];
 
   return (
@@ -93,23 +100,44 @@ export default function AdminDashboardPage() {
         })}
       </div>
 
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-white/10 bg-gradient-to-r from-orange-500/15 via-[#12121a] to-cyan-500/15 p-6 sm:flex-row sm:items-center">
-        <div>
-          <h2 className="text-xl font-extrabold text-white">
-            Gerenciar Catálogo de Animes e Donghuas
-          </h2>
-          <p className="mt-1 text-sm text-zinc-300">
-            Cadastre novos títulos, organize temporadas, adicione episódios com URLs
-            HLS/MP4 ou faça upload para S3/R2/MinIO.
-          </p>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="flex flex-col justify-between gap-4 rounded-2xl border border-white/10 bg-gradient-to-r from-orange-500/15 via-[#12121a] to-[#12121a] p-6 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="text-lg font-extrabold text-white">
+              Gerenciar Catálogo de Animes e Donghuas
+            </h2>
+            <p className="mt-1 text-sm text-zinc-300">
+              Cadastre títulos, temporadas, episódios e faça upload direto de mídia para
+              MinIO/R2/S3.
+            </p>
+          </div>
+          <Link
+            href="/admin/titles"
+            className="inline-flex shrink-0 items-center gap-2 rounded-full bg-orange-500 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-orange-500/25 hover:bg-orange-400"
+          >
+            <Plus className="h-4 w-4" />
+            Gerenciar Títulos
+          </Link>
         </div>
-        <Link
-          href="/admin/titles"
-          className="inline-flex shrink-0 items-center gap-2 rounded-full bg-orange-500 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-orange-500/25 hover:bg-orange-400"
-        >
-          <Plus className="h-4 w-4" />
-          Gerenciar Títulos
-        </Link>
+
+        <div className="flex flex-col justify-between gap-4 rounded-2xl border border-white/10 bg-gradient-to-r from-cyan-500/15 via-[#12121a] to-[#12121a] p-6 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="text-lg font-extrabold text-white">
+              Fila de Transcodificação HLS (FFmpeg)
+            </h2>
+            <p className="mt-1 text-sm text-zinc-300">
+              Acompanhe em tempo real os vídeos convertidos para HLS adaptativo (1080p /
+              720p / 480p).
+            </p>
+          </div>
+          <Link
+            href="/admin/jobs"
+            className="inline-flex shrink-0 items-center gap-2 rounded-full bg-cyan-500 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-500/25 hover:bg-cyan-400"
+          >
+            <Cpu className="h-4 w-4" />
+            Abrir Fila
+          </Link>
+        </div>
       </div>
     </div>
   );

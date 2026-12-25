@@ -14,6 +14,7 @@ import {
   type TitleSummaryDTO,
 } from "@anytoons/shared";
 import { apiFetch } from "@/lib/api";
+import { MediaUploadInput } from "@/components/media-upload-input";
 
 export default function AdminTitlesPage() {
   const [titles, setTitles] = useState<TitleSummaryDTO[]>([]);
@@ -237,31 +238,23 @@ export default function AdminTitlesPage() {
               </select>
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-zinc-400">
-                URL do Poster *
-              </label>
-              <input
-                type="url"
-                required
-                value={posterUrl}
-                onChange={(e) => setPosterUrl(e.target.value)}
-                className="w-full rounded-xl border border-white/10 bg-[#09090d] px-3 py-2 text-sm text-white outline-none focus:border-orange-500"
-              />
-            </div>
+            <MediaUploadInput
+              label="Poster"
+              folder="posters"
+              value={posterUrl}
+              onChange={(url) => setPosterUrl(url)}
+              accept="image/*"
+              required
+            />
 
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-zinc-400">
-                URL do Banner *
-              </label>
-              <input
-                type="url"
-                required
-                value={bannerUrl}
-                onChange={(e) => setBannerUrl(e.target.value)}
-                className="w-full rounded-xl border border-white/10 bg-[#09090d] px-3 py-2 text-sm text-white outline-none focus:border-orange-500"
-              />
-            </div>
+            <MediaUploadInput
+              label="Banner"
+              folder="banners"
+              value={bannerUrl}
+              onChange={(url) => setBannerUrl(url)}
+              accept="image/*"
+              required
+            />
           </div>
 
           <div className="mt-4">

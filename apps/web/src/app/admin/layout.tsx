@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Film, LayoutDashboard, ShieldAlert } from "lucide-react";
+import { Cpu, Film, LayoutDashboard, ShieldAlert } from "lucide-react";
 import { useApp } from "@/providers/app-provider";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -41,6 +41,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const links = [
     { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
     { href: "/admin/titles", label: "Animes & Donghuas", icon: Film, exact: false },
+    { href: "/admin/jobs", label: "Fila FFmpeg / HLS", icon: Cpu, exact: false },
   ];
 
   return (
@@ -55,7 +56,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </h1>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {links.map((item) => {
             const Icon = item.icon;
             const active = item.exact

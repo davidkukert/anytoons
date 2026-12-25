@@ -34,6 +34,31 @@ export type AgeRating = (typeof AGE_RATINGS)[number];
 export const USER_ROLES = ["user", "admin"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
+export const MEDIA_JOB_STATUSES = [
+  "PENDING",
+  "PROCESSING",
+  "COMPLETED",
+  "FAILED",
+] as const;
+export type MediaJobStatus = (typeof MEDIA_JOB_STATUSES)[number];
+
+export const MEDIA_JOB_STATUS_LABELS: Record<MediaJobStatus, string> = {
+  PENDING: "Na fila",
+  PROCESSING: "Transcodificando",
+  COMPLETED: "Concluído",
+  FAILED: "Falhou",
+};
+
+export const MEDIA_UPLOAD_FOLDERS = [
+  "posters",
+  "banners",
+  "thumbnails",
+  "videos",
+  "raw-videos",
+  "subtitles",
+] as const;
+export type MediaUploadFolder = (typeof MEDIA_UPLOAD_FOLDERS)[number];
+
 export const PROFILE_AVATARS = [
   {
     id: "kitsune",

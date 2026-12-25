@@ -8,7 +8,8 @@ Plataforma de streaming estilo Netflix/Crunchyroll dedicada a **Animes** e **Don
 anytoons/
 ├── apps/
 │   ├── api/            # Backend ElysiaJS + Better Auth + S3/R2/MinIO (Bun.s3)
-│   └── web/            # Frontend Next.js (App Router) + Tailwind CSS v4 + hls.js
+│   ├── web/            # Frontend Next.js (App Router) + Tailwind CSS v4 + hls.js
+│   └── worker/         # Worker Bun + FFmpeg (fila PostgreSQL SKIP LOCKED -> HLS)
 ├── packages/
 │   ├── db/             # Drizzle ORM + Schema PostgreSQL 19 + Seed
 │   └── shared/         # Tipos, enums, constantes e helpers compartilhados
@@ -50,6 +51,15 @@ bun run db:seed
 ### 5. Rodar API e Frontend em desenvolvimento
 ```bash
 bun run dev
+```
+
+### 6. Rodar o Worker FFmpeg (transcodificação HLS automática)
+```bash
+# Se tiver FFmpeg instalado localmente:
+bun run dev:worker
+
+# Ou via Docker (já inclui Bun + FFmpeg):
+bun run infra:worker
 ```
 
 - **Frontend (Next.js)**: http://localhost:3000

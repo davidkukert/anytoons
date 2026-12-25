@@ -8,6 +8,8 @@ import {
   episodeSubtitles,
   episodes,
   eq,
+  inArray,
+  mediaJobs,
   seasons,
   sql,
   titleGenres,
@@ -15,7 +17,7 @@ import {
   user,
 } from "@anytoons/db";
 import { slugify } from "@anytoons/shared";
-import { createPresignedUploadUrl } from "../lib/storage";
+import { createPresignedUploadUrl, getStorageStatus } from "../lib/storage";
 import { getOptionalAuth } from "../middleware/auth";
 import { hydrateTitleSummaries } from "./catalog";
 
@@ -37,25 +39,30 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
     const err = await ensureAdmin(request, set);
     if (err) return err;
 
-    const [titleAgg, animeAgg, donghuaAgg, epAgg, userAgg, commentAgg] = await Promise.all([
-      db
-        .select({
-          count: sql<number>`count(*)::int`,
-          views: sql<number>`coalesce(sum(${titles.viewsCount}), 0)::int`,
-        })
-        .from(titles),
-      db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(titles)
-        .where(eq(titles.type, "ANIME")),
-      db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(titles)
-        .where(eq(titles.type, "DONGHUA")),
-      db.select({ count: sql<number>`count(*)::int` }).from(episodes),
-      db.select({ count: sql<number>`count(*)::int` }).from(user),
-      db.select({ count: sql<number>`count(*)::int` }).from(episodeComments),
-    ]);
+    const [titleAgg, animeAgg, donghuaAgg, epAgg, userAgg, commentAgg, pendingJobsAgg] =
+      await Promise.all([
+        db
+          .select({
+            count: sql<number>`count(*)::int`,
+            views: sql<number>`coalesce(sum(${titles.viewsCount}), 0)::int`,
+          })
+          .from(titles),
+        db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(titles)
+          .where(eq(titles.type, "ANIME")),
+        db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(titles)
+          .where(eq(titles.type, "DONGHUA")),
+        db.select({ count: sql<number>`count(*)::int` }).from(episodes),
+        db.select({ count: sql<number>`count(*)::int` }).from(user),
+        db.select({ count: sql<number>`count(*)::int` }).from(episodeComments),
+        db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(mediaJobs)
+          .where(inArray(mediaJobs.status, ["PENDING", "PROCESSING"])),
+      ]);
 
     return {
       titlesCount: titleAgg[0]?.count ?? 0,
@@ -65,6 +72,7 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
       usersCount: userAgg[0]?.count ?? 0,
       commentsCount: commentAgg[0]?.count ?? 0,
       totalViews: titleAgg[0]?.views ?? 0,
+      pendingJobsCount: pendingJobsAgg[0]?.count ?? 0,
     };
   })
   .get("/titles", async ({ request, set }) => {
@@ -87,21 +95,26 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
       return { error: "Título não encontrado." };
     }
 
-    const [summaryList, seasonRows, episodeRows, allSources, allSubtitles] = await Promise.all([
-      hydrateTitleSummaries([titleRow]),
-      db
-        .select()
-        .from(seasons)
-        .where(eq(seasons.titleId, titleRow.id))
-        .orderBy(asc(seasons.seasonNumber)),
-      db
-        .select()
-        .from(episodes)
-        .where(eq(episodes.titleId, titleRow.id))
-        .orderBy(asc(episodes.episodeNumber)),
-      db.select().from(episodeSources),
-      db.select().from(episodeSubtitles),
-    ]);
+    const [summaryList, seasonRows, episodeRows, allSources, allSubtitles, titleJobs] =
+      await Promise.all([
+        hydrateTitleSummaries([titleRow]),
+        db
+          .select()
+          .from(seasons)
+          .where(eq(seasons.titleId, titleRow.id))
+          .orderBy(asc(seasons.seasonNumber)),
+        db
+          .select()
+          .from(episodes)
+          .where(eq(episodes.titleId, titleRow.id))
+          .orderBy(asc(episodes.episodeNumber)),
+        db.select().from(episodeSources),
+        db.select().from(episodeSubtitles),
+        db
+          .select()
+          .from(mediaJobs)
+          .orderBy(desc(mediaJobs.createdAt)),
+      ]);
 
     const sourcesByEp = new Map<string, (typeof episodeSources.$inferSelect)[]>();
     for (const src of allSources) {
@@ -117,6 +130,13 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
       subsByEp.set(sub.episodeId, list);
     }
 
+    const latestJobByEp = new Map<string, typeof mediaJobs.$inferSelect>();
+    for (const job of titleJobs) {
+      if (!latestJobByEp.has(job.episodeId)) {
+        latestJobByEp.set(job.episodeId, job);
+      }
+    }
+
     return {
       title: {
         ...summaryList[0],
@@ -130,6 +150,7 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
               ...e,
               sources: sourcesByEp.get(e.id) ?? [],
               subtitles: subsByEp.get(e.id) ?? [],
+              latestJob: latestJobByEp.get(e.id) ?? null,
             })),
         })),
       },
@@ -379,13 +400,30 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
         });
       }
 
+      let queuedJob = null;
+      if (body.rawStorageKey?.trim()) {
+        const [job] = await db
+          .insert(mediaJobs)
+          .values({
+            episodeId: createdEp.id,
+            rawStorageKey: body.rawStorageKey.trim(),
+            sourceLabel: body.sourceLabel?.trim() || "HLS Adaptativo (Transcodificado)",
+            audioType: body.audioType ?? "SUB",
+            status: "PENDING",
+            progressPercent: 0,
+            currentStep: "Na fila aguardando worker FFmpeg",
+          })
+          .returning();
+        queuedJob = job;
+      }
+
       await db
         .update(titles)
         .set({ updatedAt: new Date() })
         .where(eq(titles.id, seasonRow.titleId));
 
       set.status = 201;
-      return { episode: createdEp };
+      return { episode: createdEp, job: queuedJob };
     },
     {
       body: t.Object({
@@ -405,6 +443,7 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
           t.Union([t.Literal("SUB"), t.Literal("DUB"), t.Literal("RAW")])
         ),
         storageKey: t.Optional(t.String()),
+        rawStorageKey: t.Optional(t.String()),
         subtitleUrl: t.Optional(t.String()),
         subtitleLanguage: t.Optional(t.String()),
         subtitleLabel: t.Optional(t.String()),
@@ -498,6 +537,12 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
     await db.delete(episodeSubtitles).where(eq(episodeSubtitles.id, params.subtitleId));
     return { ok: true };
   })
+  .get("/storage/status", async ({ request, set }) => {
+    const err = await ensureAdmin(request, set);
+    if (err) return err;
+
+    return getStorageStatus();
+  })
   .post(
     "/storage/presign",
     async ({ request, body, set }) => {
@@ -517,10 +562,149 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
           t.Literal("banners"),
           t.Literal("thumbnails"),
           t.Literal("videos"),
+          t.Literal("raw-videos"),
           t.Literal("subtitles"),
         ]),
         filename: t.String({ minLength: 1 }),
         contentType: t.String({ minLength: 1 }),
       }),
     }
-  );
+  )
+  .post(
+    "/episodes/:episodeId/transcode",
+    async ({ request, params, body, set }) => {
+      const err = await ensureAdmin(request, set);
+      if (err) return err;
+
+      const ep = await db.query.episodes.findFirst({
+        where: eq(episodes.id, params.episodeId),
+      });
+      if (!ep) {
+        set.status = 404;
+        return { error: "Episódio não encontrado." };
+      }
+
+      const [job] = await db
+        .insert(mediaJobs)
+        .values({
+          episodeId: ep.id,
+          rawStorageKey: body.rawStorageKey.trim(),
+          sourceLabel: body.sourceLabel?.trim() || "HLS Adaptativo (Transcodificado)",
+          audioType: body.audioType ?? "SUB",
+          status: "PENDING",
+          progressPercent: 0,
+          currentStep: "Na fila aguardando worker FFmpeg",
+        })
+        .returning();
+
+      set.status = 201;
+      return { job };
+    },
+    {
+      body: t.Object({
+        rawStorageKey: t.String({ minLength: 1 }),
+        sourceLabel: t.Optional(t.String()),
+        audioType: t.Optional(
+          t.Union([t.Literal("SUB"), t.Literal("DUB"), t.Literal("RAW")])
+        ),
+      }),
+    }
+  )
+  .get(
+    "/media-jobs",
+    async ({ request, query, set }) => {
+      const err = await ensureAdmin(request, set);
+      if (err) return err;
+
+      const statusFilter =
+        query.status === "PENDING" ||
+        query.status === "PROCESSING" ||
+        query.status === "COMPLETED" ||
+        query.status === "FAILED"
+          ? query.status
+          : null;
+
+      const rows = await db
+        .select({
+          id: mediaJobs.id,
+          episodeId: mediaJobs.episodeId,
+          episodeNumber: episodes.episodeNumber,
+          episodeTitle: episodes.title,
+          seasonNumber: seasons.seasonNumber,
+          titleId: titles.id,
+          titleName: titles.title,
+          titleSlug: titles.slug,
+          rawStorageKey: mediaJobs.rawStorageKey,
+          sourceLabel: mediaJobs.sourceLabel,
+          audioType: mediaJobs.audioType,
+          status: mediaJobs.status,
+          progressPercent: mediaJobs.progressPercent,
+          currentStep: mediaJobs.currentStep,
+          outputPlaylistUrl: mediaJobs.outputPlaylistUrl,
+          outputThumbnailUrl: mediaJobs.outputThumbnailUrl,
+          outputMetadata: mediaJobs.outputMetadata,
+          errorMessage: mediaJobs.errorMessage,
+          attempts: mediaJobs.attempts,
+          maxAttempts: mediaJobs.maxAttempts,
+          startedAt: mediaJobs.startedAt,
+          completedAt: mediaJobs.completedAt,
+          createdAt: mediaJobs.createdAt,
+          updatedAt: mediaJobs.updatedAt,
+        })
+        .from(mediaJobs)
+        .innerJoin(episodes, eq(mediaJobs.episodeId, episodes.id))
+        .innerJoin(seasons, eq(episodes.seasonId, seasons.id))
+        .innerJoin(titles, eq(episodes.titleId, titles.id))
+        .where(statusFilter ? eq(mediaJobs.status, statusFilter) : undefined)
+        .orderBy(desc(mediaJobs.createdAt))
+        .limit(100);
+
+      return {
+        jobs: rows.map((r) => ({
+          ...r,
+          startedAt: r.startedAt ? r.startedAt.toISOString() : null,
+          completedAt: r.completedAt ? r.completedAt.toISOString() : null,
+          createdAt: r.createdAt.toISOString(),
+          updatedAt: r.updatedAt.toISOString(),
+        })),
+      };
+    },
+    {
+      query: t.Object({
+        status: t.Optional(t.String()),
+      }),
+    }
+  )
+  .post("/media-jobs/:id/retry", async ({ request, params, set }) => {
+    const err = await ensureAdmin(request, set);
+    if (err) return err;
+
+    const [updated] = await db
+      .update(mediaJobs)
+      .set({
+        status: "PENDING",
+        progressPercent: 0,
+        currentStep: "Reenfileirado manualmente",
+        errorMessage: null,
+        attempts: 0,
+        lockedAt: null,
+        completedAt: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(mediaJobs.id, params.id))
+      .returning();
+
+    if (!updated) {
+      set.status = 404;
+      return { error: "Job não encontrado." };
+    }
+
+    return { job: updated };
+  })
+  .delete("/media-jobs/:id", async ({ request, params, set }) => {
+    const err = await ensureAdmin(request, set);
+    if (err) return err;
+
+    await db.delete(mediaJobs).where(eq(mediaJobs.id, params.id));
+    return { ok: true };
+  });

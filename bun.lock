@@ -41,6 +41,14 @@
         "tailwindcss": "^4.1.0",
       },
     },
+    "apps/worker": {
+      "name": "@anytoons/worker",
+      "version": "0.2.0",
+      "dependencies": {
+        "@anytoons/db": "workspace:*",
+        "@anytoons/shared": "workspace:*",
+      },
+    },
     "packages/db": {
       "name": "@anytoons/db",
       "version": "0.1.0",
@@ -69,6 +77,8 @@
     "@anytoons/shared": ["@anytoons/shared@workspace:packages/shared"],
 
     "@anytoons/web": ["@anytoons/web@workspace:apps/web"],
+
+    "@anytoons/worker": ["@anytoons/worker@workspace:apps/worker"],
 
     "@better-auth/core": ["@better-auth/core@1.7.32", "", { "dependencies": { "@standard-schema/spec": "^1.1.0", "zod": "^4.6.6" }, "peerDependencies": { "@better-auth/utils": "^0.4.2 || ^0.5.0", "@better-fetch/fetch": "1.3.3", "@opentelemetry/api": "^1.9.0", "better-call": "~1.4.5", "jose": "^6.1.0", "kysely": "^0.28.5 || ^0.29.0", "nanostores": "^1.0.1" }, "optionalPeers": ["@opentelemetry/api"] }, "sha512-1aEr9VCeYOO1ol1ckz+PKGgCaF5sNiKqfoiEKJ0eXKuYFTQOo+J06v9vxyL0FwG/eR3enSnbtxJyY5ptH+YiCw=="],
 
