@@ -1,0 +1,18 @@
+[Script Info]
+Title: Anytoons Demo Fansub ASS
+ScriptType: v4.00+
+PlayResX: 1280
+PlayResY: 720
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,42,&H00FFFFFF,&H000000FF,&H0012121A,&H80000000,1,0,0,0,100,100,0,0,1,2.5,1.5,2,30,30,32,1
+Style: Note,Arial,30,&H0055D5FF,&H000000FF,&H0009090D,&H80000000,1,1,0,0,100,100,0,0,1,2,1,8,30,30,24,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:01.00,0:00:05.50,Note,,0,0,0,,{\an8}N/T: "Douluo Dalu" significa Continente das Almas (legenda estilizada ASS).
+Dialogue: 0,0:00:01.50,0:00:06.50,Default,,0,0,0,,Bem-vindo ao {\c&H2C6BFF&}Anytoons{\c&HFFFFFF&} com suporte a legendas {\b1}ASS / SSA{\b0}!
+Dialogue: 0,0:00:07.00,0:00:13.00,Default,,0,0,0,,Tipografia estilizada, {\i1}notas de tradução no topo{\i0} e cores personalizadas\Ndiretamente no player HTML5.
+Dialogue: 0,0:00:14.00,0:00:20.00,Default,,0,0,0,,Experimente também criar uma sala {\c&H44D9FF&}Watch Party{\c&HFFFFFF&} para assistir junto!

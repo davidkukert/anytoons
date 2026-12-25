@@ -1,4 +1,5 @@
-import { boolean, index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import type { SubtitleStylePreferences } from "@anytoons/shared";
 import { user } from "./auth";
 
 export const profiles = pgTable(
@@ -13,6 +14,7 @@ export const profiles = pgTable(
     isKids: boolean("is_kids").notNull().default(false),
     preferredLanguage: text("preferred_language").notNull().default("pt-BR"),
     autoplayNext: boolean("autoplay_next").notNull().default(true),
+    subtitleStyle: jsonb("subtitle_style").$type<SubtitleStylePreferences | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

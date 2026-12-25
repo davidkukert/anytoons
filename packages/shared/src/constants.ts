@@ -28,6 +28,23 @@ export const AUDIO_TYPE_LABELS: Record<AudioType, string> = {
 export const VIDEO_FORMATS = ["HLS", "MP4"] as const;
 export type VideoFormat = (typeof VIDEO_FORMATS)[number];
 
+export const SUBTITLE_FORMATS = ["VTT", "ASS"] as const;
+export type SubtitleFormat = (typeof SUBTITLE_FORMATS)[number];
+
+export interface SubtitleStylePreferences {
+  fontSize: "sm" | "md" | "lg" | "xl";
+  textColor: string;
+  backgroundOpacity: number;
+  bottomOffset: number;
+}
+
+export const DEFAULT_SUBTITLE_STYLE: SubtitleStylePreferences = {
+  fontSize: "md",
+  textColor: "#ffffff",
+  backgroundOpacity: 0.78,
+  bottomOffset: 10,
+};
+
 export const AGE_RATINGS = ["L", "10", "12", "14", "16", "18"] as const;
 export type AgeRating = (typeof AGE_RATINGS)[number];
 

@@ -4,6 +4,8 @@ import type {
   MediaJobStatus,
   MediaType,
   NotificationType,
+  SubtitleFormat,
+  SubtitleStylePreferences,
   TitleStatus,
   UserRole,
   VideoFormat,
@@ -55,6 +57,7 @@ export interface EpisodeSubtitleDTO {
   id: string;
   languageCode: string;
   label: string;
+  format: SubtitleFormat;
   url: string;
   storageKey?: string | null;
   isDefault: boolean;
@@ -139,6 +142,7 @@ export interface ProfileDTO {
   isKids: boolean;
   preferredLanguage: string;
   autoplayNext: boolean;
+  subtitleStyle?: SubtitleStylePreferences | null;
   createdAt: string;
 }
 
@@ -323,4 +327,29 @@ export interface AniListSearchResultDTO {
   episodesCount: number | null;
   alreadyImported: boolean;
   existingTitleId?: string | null;
+}
+
+export interface WatchPartyParticipantDTO {
+  profileId: string;
+  name: string;
+  avatarUrl: string;
+  isHost: boolean;
+}
+
+export interface WatchPartyChatMessageDTO {
+  id: string;
+  profileId: string;
+  name: string;
+  avatarUrl: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface WatchPartyRoomDTO {
+  roomCode: string;
+  episodeId: string;
+  hostProfileId: string;
+  isPlaying: boolean;
+  currentTimeSeconds: number;
+  participants: WatchPartyParticipantDTO[];
 }

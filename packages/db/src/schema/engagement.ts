@@ -4,6 +4,7 @@ import {
   integer,
   pgEnum,
   pgTable,
+  real,
   text,
   timestamp,
   uniqueIndex,
@@ -135,4 +136,24 @@ export const notifications = pgTable(
       table.createdAt
     ),
   ]
+);
+
+export const watchParties = pgTable(
+  "watch_parties",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    roomCode: text("room_code").notNull().unique(),
+    hostProfileId: uuid("host_profile_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    episodeId: uuid("episode_id")
+      .notNull()
+      .references(() => episodes.id, { onDelete: "cascade" }),
+    isPlaying: boolean("is_playing").notNull().default(false),
+    currentTimeSeconds: real("current_time_seconds").notNull().default(0),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("watch_parties_room_code_idx").on(table.roomCode)]
 );

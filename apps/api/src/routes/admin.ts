@@ -400,11 +400,22 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
       }
 
       if (body.subtitleUrl?.trim()) {
+        const subUrl = body.subtitleUrl.trim();
+        const inferredFormat =
+          body.subtitleFormat ??
+          (subUrl.toLowerCase().endsWith(".ass") || subUrl.toLowerCase().endsWith(".ssa")
+            ? "ASS"
+            : "VTT");
         await db.insert(episodeSubtitles).values({
           episodeId: createdEp.id,
           languageCode: body.subtitleLanguage || "pt-BR",
-          label: body.subtitleLabel || "Português (Brasil)",
-          url: body.subtitleUrl.trim(),
+          label:
+            body.subtitleLabel ||
+            (inferredFormat === "ASS"
+              ? "Português (Fansub ASS)"
+              : "Português (Brasil)"),
+          format: inferredFormat,
+          url: subUrl,
           isDefault: true,
         });
       }
@@ -478,6 +489,7 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
         storageKey: t.Optional(t.String()),
         rawStorageKey: t.Optional(t.String()),
         subtitleUrl: t.Optional(t.String()),
+        subtitleFormat: t.Optional(t.Union([t.Literal("VTT"), t.Literal("ASS")])),
         subtitleLanguage: t.Optional(t.String()),
         subtitleLabel: t.Optional(t.String()),
       }),
@@ -538,13 +550,20 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
       const err = await ensureAdmin(request, set);
       if (err) return err;
 
+      const subUrl = body.url.trim();
+      const format =
+        body.format ??
+        (subUrl.toLowerCase().endsWith(".ass") || subUrl.toLowerCase().endsWith(".ssa")
+          ? "ASS"
+          : "VTT");
       const [created] = await db
         .insert(episodeSubtitles)
         .values({
           episodeId: params.episodeId,
           languageCode: body.languageCode.trim(),
           label: body.label.trim(),
-          url: body.url.trim(),
+          format,
+          url: subUrl,
           storageKey: body.storageKey || null,
           isDefault: body.isDefault ?? false,
         })
@@ -557,6 +576,7 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
       body: t.Object({
         languageCode: t.String({ minLength: 2 }),
         label: t.String({ minLength: 1 }),
+        format: t.Optional(t.Union([t.Literal("VTT"), t.Literal("ASS")])),
         url: t.String({ minLength: 1 }),
         storageKey: t.Optional(t.String()),
         isDefault: t.Optional(t.Boolean()),

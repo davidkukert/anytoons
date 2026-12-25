@@ -21,6 +21,7 @@ export const titleStatusEnum = pgEnum("title_status", [
 ]);
 export const audioTypeEnum = pgEnum("audio_type", ["SUB", "DUB", "RAW"]);
 export const videoFormatEnum = pgEnum("video_format", ["HLS", "MP4"]);
+export const subtitleFormatEnum = pgEnum("subtitle_format", ["VTT", "ASS"]);
 
 export const genres = pgTable("genres", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -151,6 +152,7 @@ export const episodeSubtitles = pgTable(
       .references(() => episodes.id, { onDelete: "cascade" }),
     languageCode: text("language_code").notNull(),
     label: text("label").notNull(),
+    format: subtitleFormatEnum("format").notNull().default("VTT"),
     url: text("url").notNull(),
     storageKey: text("storage_key"),
     isDefault: boolean("is_default").notNull().default(false),

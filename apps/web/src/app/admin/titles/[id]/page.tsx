@@ -581,12 +581,12 @@ export default function AdminTitleDetailPage() {
 
               <div className="sm:col-span-2">
                 <MediaUploadInput
-                  label="Legenda WebVTT (.vtt) — opcional"
+                  label="Legenda WebVTT (.vtt) ou Fansub (.ass / .ssa) — opcional"
                   folder="subtitles"
                   value={subtitleUrl}
                   onChange={(url) => setSubtitleUrl(url)}
-                  accept=".vtt,text/vtt"
-                  placeholder="/subtitles/demo-pt-br.vtt ou upload acima"
+                  accept=".vtt,.ass,.ssa,text/vtt"
+                  placeholder="/subtitles/demo-pt-br.ass ou .vtt"
                 />
               </div>
 

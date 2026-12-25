@@ -11,6 +11,7 @@ import { communityRoutes } from "./routes/community";
 import { adminRoutes } from "./routes/admin";
 import { scheduleRoutes } from "./routes/schedule";
 import { notificationRoutes } from "./routes/notifications";
+import { partyRoutes } from "./routes/party";
 
 const app = new Elysia()
   .use(
@@ -35,6 +36,7 @@ const app = new Elysia()
   .use(communityRoutes)
   .use(scheduleRoutes)
   .use(notificationRoutes)
+  .use(partyRoutes)
   .use(adminRoutes)
   .listen(env.PORT);
 

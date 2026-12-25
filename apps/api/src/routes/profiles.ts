@@ -75,6 +75,19 @@ export const profileRoutes = new Elysia({ prefix: "/api/profiles" })
         isKids: t.Optional(t.Boolean()),
         preferredLanguage: t.Optional(t.String()),
         autoplayNext: t.Optional(t.Boolean()),
+        subtitleStyle: t.Optional(
+          t.Object({
+            fontSize: t.Union([
+              t.Literal("sm"),
+              t.Literal("md"),
+              t.Literal("lg"),
+              t.Literal("xl"),
+            ]),
+            textColor: t.String(),
+            backgroundOpacity: t.Number({ minimum: 0, maximum: 1 }),
+            bottomOffset: t.Number({ minimum: 0, maximum: 40 }),
+          })
+        ),
       }),
     }
   )
@@ -97,6 +110,7 @@ export const profileRoutes = new Elysia({ prefix: "/api/profiles" })
             ? { preferredLanguage: body.preferredLanguage }
             : {}),
           ...(body.autoplayNext !== undefined ? { autoplayNext: body.autoplayNext } : {}),
+          ...(body.subtitleStyle !== undefined ? { subtitleStyle: body.subtitleStyle } : {}),
           updatedAt: new Date(),
         })
         .where(and(eq(profiles.id, params.id), eq(profiles.userId, authCtx.user.id)))
@@ -116,6 +130,19 @@ export const profileRoutes = new Elysia({ prefix: "/api/profiles" })
         isKids: t.Optional(t.Boolean()),
         preferredLanguage: t.Optional(t.String()),
         autoplayNext: t.Optional(t.Boolean()),
+        subtitleStyle: t.Optional(
+          t.Object({
+            fontSize: t.Union([
+              t.Literal("sm"),
+              t.Literal("md"),
+              t.Literal("lg"),
+              t.Literal("xl"),
+            ]),
+            textColor: t.String(),
+            backgroundOpacity: t.Number({ minimum: 0, maximum: 1 }),
+            bottomOffset: t.Number({ minimum: 0, maximum: 40 }),
+          })
+        ),
       }),
     }
   )
