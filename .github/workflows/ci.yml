@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Typecheck, Tests & Build
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_USER: anytoons
+          POSTGRES_PASSWORD: anytoons_ci_password
+          POSTGRES_DB: anytoons_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U anytoons -d anytoons_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: postgresql://anytoons:anytoons_ci_password@localhost:5432/anytoons_test
+      BETTER_AUTH_SECRET: ci-test-secret-at-least-32-characters-long
+      BETTER_AUTH_URL: http://localhost:4000
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+      NEXT_PUBLIC_WEB_URL: http://localhost:3000
+      RUN_DB_TESTS: "true"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck all workspaces
+        run: |
+          bun run --filter @anytoons/shared typecheck
+          bun run --filter @anytoons/db typecheck
+          bun run --filter @anytoons/api typecheck
+          bun run --filter @anytoons/worker typecheck
+          bun run --filter @anytoons/web typecheck
+
+      - name: Apply Drizzle migrations and seed PostgreSQL 19
+        run: |
+          bun run db:migrate
+          bun run db:seed
+
+      - name: Run automated tests (unit + PostgreSQL 19 integration)
+        run: bun run test
+
+      - name: Build production bundles (API, Worker & Next.js)
+        run: |
+          bun run --filter @anytoons/api build
+          bun run --filter @anytoons/worker build
+          bun run --filter @anytoons/web build

@@ -14,6 +14,7 @@
     "dev:worker": "bun run --filter @anytoons/worker dev",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
+    "test": "bun test packages/shared/src apps/worker/src apps/api/src",
     "db:generate": "bun run --filter @anytoons/db generate",
     "db:migrate": "bun run --filter @anytoons/db migrate",
     "db:push": "bun run --filter @anytoons/db push",

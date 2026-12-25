@@ -7,66 +7,58 @@ Plataforma de streaming estilo Netflix/Crunchyroll dedicada a **Animes** e **Don
 ```text
 anytoons/
 ├── apps/
-│   ├── api/            # Backend ElysiaJS + Better Auth + S3/R2/MinIO (Bun.s3)
-│   ├── web/            # Frontend Next.js (App Router) + Tailwind CSS v4 + hls.js
+│   ├── api/            # Backend ElysiaJS (REST + WebSockets + Better Auth + Rate Limit)
+│   ├── web/            # Frontend Next.js (App Router + Tailwind CSS v4 + HLS/ASS Player)
 │   └── worker/         # Worker Bun + FFmpeg (fila PostgreSQL SKIP LOCKED -> HLS)
 ├── packages/
-│   ├── db/             # Drizzle ORM + Schema PostgreSQL 19 + Seed
+│   ├── db/             # Drizzle ORM + Schema PostgreSQL 19 + Migrações SQL + Seed
 │   └── shared/         # Tipos, enums, constantes e helpers compartilhados
-├── docker-compose.yml  # PostgreSQL 19 (postgres:19-alpine) + MinIO (S3 local)
-└── turbo.json          # Pipeline Turborepo
+├── .github/workflows/  # CI (Typecheck, Migrações PG 19, bun test e Build)
+├── docker-compose.yml      # Dev: PostgreSQL 19 + MinIO + Bucket Auto-Init + Worker
+└── docker-compose.prod.yml # Produção completa em containers
 ```
 
-## Funcionalidades Incluídas
+## Recursos (v0.2.3)
 
-- **Catálogo de Animes & Donghuas**: Home com carrossel de destaques, prateleiras por categoria (Donghuas em Alta, Animes Populares, Melhor Avaliados, Atualizados Recentemente) e busca com filtros por tipo (`ANIME`/`DONGHUA`), gênero, status, ano e ordenação.
-- **Player HLS / MP4 (`hls.js`)**: Troca dinâmica de qualidade HLS, alternância de fontes/áudio (`SUB`/`DUB`/`RAW`), legendas WebVTT, velocidade de reprodução, botão "Pular abertura", atalhos de teclado, auto-próximo episódio e sincronização contínua de progresso ("Continuar assistindo").
-- **Autenticação & Múltiplos Perfis (Better Auth)**: Até 5 perfis por conta (com modo Kids, avatar e preferências), onde cada perfil mantém sua própria **Minha Lista** e **Histórico**.
-- **Comunidade**: Comentários por episódio (com respostas aninhadas, curtidas e proteção contra spoilers) e avaliações de 1 a 5 estrelas por título com cálculo automático da média.
-- **Painel Admin (`/admin`)**: Dashboard de métricas e CRUD completo de títulos, temporadas, episódios, fontes HLS/MP4, legendas WebVTT e geração de URLs assinadas compatíveis com S3 / Cloudflare R2 / MinIO.
+- **Catálogo, Descoberta & Simulcast**: Home com carrossel, *Continuar assistindo*, *Recomendados para você*, *Títulos Similares*, busca com filtros avançados (`ANIME`/`DONGHUA`, gênero, status, ano, ordenação) e **Calendário Semanal Simulcast** (`/schedule`).
+- **Player Avançado (HLS/MP4 + ASS/SSA)**: `hls.js` com qualidade adaptativa, fontes `SUB`/`DUB`/`RAW`, legendas **WebVTT** e **ASS/SSA** estilizadas (fansub), customização visual persistida por perfil, **Picture-in-Picture**, **Modo Teatro**, botão *Pular abertura* e sync de progresso.
+- **Watch Party em Tempo Real**: Salas compartilhadas via WebSockets nativos do ElysiaJS (`/ws/party/:roomCode`) com sincronização play/pause/seek controlada pelo anfitrião, transferência automática de host e chat ao vivo.
+- **Múltiplos Perfis, Modo Kids & Notificações**: Até 5 perfis por conta (Better Auth), **Modo Kids** real (restringe classificação até `12+`), status na Minha Lista (`Assistindo`, `Quero ver`, `Concluído`, `Em espera`, `Dropado`) e notificações in-app de novos episódios e respostas em comentários.
+- **Admin Studio & Pipeline de Mídia Real**: Upload direto do navegador para MinIO/R2/S3 via URLs pré-assinadas (`Bun.s3`), worker FFmpeg com fila no PostgreSQL 19 (`FOR UPDATE SKIP LOCKED`) gerando HLS multi-qualidade (`1080p`/`720p`/`480p`) + thumbnail automática, **Importação 1-clique via AniList** (`/admin/import`), gestão de calendário (`/admin/schedule`) e painel da fila (`/admin/jobs`).
+- **Engenharia & Produção**: Migrações versionadas Drizzle (`packages/db/drizzle`), testes automatizados (`bun run test`), rate limiting + headers de segurança, SEO dinâmico (`OpenGraph`, `sitemap.xml`, `robots.txt`), GitHub Actions CI e Dockerfiles multi-stage.
 
 ## Como Rodar Localmente
 
-### 1. Variáveis de ambiente
 ```bash
+# 1. Configurar variáveis de ambiente
 cp .env.example .env
-```
 
-### 2. Subir PostgreSQL 19 e MinIO
-```bash
+# 2. Subir PostgreSQL 19 + MinIO (com bucket e CORS configurados automaticamente)
 bun run infra:up
-```
 
-### 3. Instalar dependências
-```bash
+# 3. Instalar dependências
 bun install
-```
 
-### 4. Sincronizar schema e popular dados de exemplo (seed)
-```bash
-bun run db:push
+# 4. Aplicar migrações SQL e popular dados de exemplo (seed)
+bun run db:migrate
 bun run db:seed
-```
 
-### 5. Rodar API e Frontend em desenvolvimento
-```bash
+# 5. Rodar API (4000) e Frontend (3000)
 bun run dev
+
+# 6. (Opcional) Rodar Worker FFmpeg para transcodificação HLS
+bun run infra:worker   # via Docker (inclui FFmpeg)
+# ou: bun run dev:worker (se tiver FFmpeg instalado localmente)
 ```
 
-### 6. Rodar o Worker FFmpeg (transcodificação HLS automática)
+### Testes & Verificação
 ```bash
-# Se tiver FFmpeg instalado localmente:
-bun run dev:worker
-
-# Ou via Docker (já inclui Bun + FFmpeg):
-bun run infra:worker
+bun run test
+bun run typecheck
+bun run build
 ```
 
-- **Frontend (Next.js)**: http://localhost:3000
-- **Backend (ElysiaJS)**: http://localhost:4000
-- **MinIO Console (S3 local)**: http://localhost:9001
-
-### Contas de Teste Criadas pelo Seed
+### Contas de Teste (Seed)
 
 | Papel | Email | Senha |
 | --- | --- | --- |

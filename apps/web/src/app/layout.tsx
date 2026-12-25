@@ -4,10 +4,30 @@ import { AppProvider } from "@/providers/app-provider";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 
+const siteUrl = process.env.NEXT_PUBLIC_WEB_URL ?? "http://localhost:3000";
+
 export const metadata: Metadata = {
-  title: "Anytoons — Streaming de Animes e Donghuas",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: "Anytoons — Streaming de Animes e Donghuas",
+    template: "%s | Anytoons",
+  },
   description:
-    "Assista aos melhores Animes e Donghuas com player HLS/MP4, múltiplos perfis, Minha Lista e comunidade.",
+    "Assista aos melhores Animes e Donghuas em HLS adaptativo, com legendas WebVTT e ASS, Watch Party em tempo real, múltiplos perfis e calendário simulcast.",
+  openGraph: {
+    type: "website",
+    locale: "pt_BR",
+    siteName: "Anytoons",
+    title: "Anytoons — Streaming de Animes e Donghuas",
+    description:
+      "Plataforma de streaming focada em Animes e Donghuas com player HLS/MP4, legendas ASS/VTT e Watch Party.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Anytoons — Streaming de Animes e Donghuas",
+    description:
+      "Assista aos melhores Animes e Donghuas com player HLS, Watch Party e calendário semanal.",
+  },
 };
 
 export default function RootLayout({
