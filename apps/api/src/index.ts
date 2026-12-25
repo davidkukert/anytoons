@@ -9,6 +9,8 @@ import { watchlistRoutes } from "./routes/watchlist";
 import { historyRoutes } from "./routes/history";
 import { communityRoutes } from "./routes/community";
 import { adminRoutes } from "./routes/admin";
+import { scheduleRoutes } from "./routes/schedule";
+import { notificationRoutes } from "./routes/notifications";
 
 const app = new Elysia()
   .use(
@@ -31,6 +33,8 @@ const app = new Elysia()
   .use(watchlistRoutes)
   .use(historyRoutes)
   .use(communityRoutes)
+  .use(scheduleRoutes)
+  .use(notificationRoutes)
   .use(adminRoutes)
   .listen(env.PORT);
 

@@ -3,9 +3,11 @@ import type {
   AudioType,
   MediaJobStatus,
   MediaType,
+  NotificationType,
   TitleStatus,
   UserRole,
   VideoFormat,
+  WatchlistStatus,
 } from "./constants";
 
 export interface GenreDTO {
@@ -90,6 +92,7 @@ export interface TitleDetailDTO extends TitleSummaryDTO {
   trailerUrl: string | null;
   seasons: SeasonWithEpisodesDTO[];
   inWatchlist?: boolean;
+  watchlistStatus?: WatchlistStatus | null;
   userRating?: {
     score: number;
     review: string | null;
@@ -190,6 +193,8 @@ export interface HomeFeedDTO {
   trendingDonghuas: TitleSummaryDTO[];
   recentlyUpdated: TitleSummaryDTO[];
   topRated: TitleSummaryDTO[];
+  recommended?: TitleSummaryDTO[];
+  kidsModeActive?: boolean;
   genres: GenreDTO[];
 }
 
@@ -271,4 +276,51 @@ export interface MediaJobDTO {
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface WatchlistItemDTO extends TitleSummaryDTO {
+  listStatus: WatchlistStatus;
+  addedAt: string;
+}
+
+export interface ScheduleEntryDTO {
+  id: string;
+  titleId: string;
+  dayOfWeek: number;
+  airTime: string;
+  nextEpisodeNumber: number | null;
+  note: string | null;
+  active: boolean;
+  inWatchlist?: boolean;
+  title: TitleSummaryDTO;
+}
+
+export interface NotificationDTO {
+  id: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  actionUrl: string | null;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface AniListSearchResultDTO {
+  anilistId: number;
+  title: string;
+  originalTitle: string | null;
+  type: MediaType;
+  status: TitleStatus;
+  synopsis: string;
+  posterUrl: string;
+  bannerUrl: string;
+  trailerUrl: string | null;
+  releaseYear: number;
+  studio: string | null;
+  country: string;
+  averageScore: number | null;
+  genres: string[];
+  episodesCount: number | null;
+  alreadyImported: boolean;
+  existingTitleId?: string | null;
 }

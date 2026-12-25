@@ -59,6 +59,42 @@ export const MEDIA_UPLOAD_FOLDERS = [
 ] as const;
 export type MediaUploadFolder = (typeof MEDIA_UPLOAD_FOLDERS)[number];
 
+export const WATCHLIST_STATUSES = [
+  "WATCHING",
+  "PLAN_TO_WATCH",
+  "COMPLETED",
+  "ON_HOLD",
+  "DROPPED",
+] as const;
+export type WatchlistStatus = (typeof WATCHLIST_STATUSES)[number];
+
+export const WATCHLIST_STATUS_LABELS: Record<WatchlistStatus, string> = {
+  WATCHING: "Assistindo",
+  PLAN_TO_WATCH: "Quero ver",
+  COMPLETED: "Concluído",
+  ON_HOLD: "Em espera",
+  DROPPED: "Dropado",
+};
+
+export const NOTIFICATION_TYPES = [
+  "NEW_EPISODE",
+  "COMMENT_REPLY",
+  "SYSTEM",
+] as const;
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+export const KIDS_ALLOWED_AGE_RATINGS = ["L", "10", "12"] as const;
+
+export const WEEKDAYS = [
+  { day: 0, label: "Domingo", short: "Dom" },
+  { day: 1, label: "Segunda-feira", short: "Seg" },
+  { day: 2, label: "Terça-feira", short: "Ter" },
+  { day: 3, label: "Quarta-feira", short: "Qua" },
+  { day: 4, label: "Quinta-feira", short: "Qui" },
+  { day: 5, label: "Sexta-feira", short: "Sex" },
+  { day: 6, label: "Sábado", short: "Sáb" },
+] as const;
+
 export const PROFILE_AVATARS = [
   {
     id: "kitsune",

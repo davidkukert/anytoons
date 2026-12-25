@@ -18,11 +18,16 @@ import {
   formatDuration,
   MEDIA_TYPE_LABELS,
   TITLE_STATUS_LABELS,
+  WATCHLIST_STATUS_LABELS,
+  WATCHLIST_STATUSES,
   type TitleDetailDTO,
   type TitleRatingDTO,
+  type TitleSummaryDTO,
+  type WatchlistStatus,
 } from "@anytoons/shared";
 import { apiFetch } from "@/lib/api";
 import { useApp } from "@/providers/app-provider";
+import { TitleCard } from "@/components/title-card";
 
 export default function TitleDetailPage() {
   const params = useParams<{ slug: string }>();
@@ -30,6 +35,7 @@ export default function TitleDetailPage() {
   const { user, activeProfile } = useApp();
 
   const [title, setTitle] = useState<TitleDetailDTO | null>(null);
+  const [related, setRelated] = useState<TitleSummaryDTO[]>([]);
   const [ratings, setRatings] = useState<TitleRatingDTO[]>([]);
   const [selectedSeasonIndex, setSelectedSeasonIndex] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -54,12 +60,21 @@ export default function TitleDetailPage() {
           setMyScore(data.userRating.score);
           setMyReview(data.userRating.review ?? "");
         }
-        return apiFetch<{ ratings: TitleRatingDTO[] }>(
-          `/api/community/titles/${data.id}/ratings`
-        );
+        return Promise.all([
+          apiFetch<{ ratings: TitleRatingDTO[] }>(
+            `/api/community/titles/${data.id}/ratings`
+          ),
+          apiFetch<{ items: TitleSummaryDTO[] }>(
+            `/api/catalog/titles/${params.slug}/related`,
+            { profileId: activeProfile?.id }
+          ),
+        ]);
       })
-      .then((rData) => {
-        if (active && rData) setRatings(rData.ratings);
+      .then((pair) => {
+        if (active && pair) {
+          setRatings(pair[0].ratings);
+          setRelated(pair[1].items);
+        }
       })
       .catch(() => {
         if (active) setTitle(null);
@@ -83,11 +98,32 @@ export default function TitleDetailPage() {
     try {
       if (title.inWatchlist) {
         await apiFetch(`/api/watchlist/${title.id}`, { method: "DELETE" });
-        setTitle({ ...title, inWatchlist: false });
+        setTitle({ ...title, inWatchlist: false, watchlistStatus: null });
       } else {
-        await apiFetch(`/api/watchlist/${title.id}`, { method: "POST" });
-        setTitle({ ...title, inWatchlist: true });
+        await apiFetch(`/api/watchlist/${title.id}`, {
+          method: "POST",
+          body: JSON.stringify({ listStatus: "PLAN_TO_WATCH" }),
+        });
+        setTitle({ ...title, inWatchlist: true, watchlistStatus: "PLAN_TO_WATCH" });
       }
+    } finally {
+      setWatchlistBusy(false);
+    }
+  };
+
+  const changeWatchlistStatus = async (listStatus: WatchlistStatus) => {
+    if (!title) return;
+    if (!user) {
+      router.push("/auth/login");
+      return;
+    }
+    setWatchlistBusy(true);
+    try {
+      await apiFetch(`/api/watchlist/${title.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ listStatus }),
+      });
+      setTitle({ ...title, inWatchlist: true, watchlistStatus: listStatus });
     } finally {
       setWatchlistBusy(false);
     }
@@ -285,6 +321,23 @@ export default function TitleDetailPage() {
                   </>
                 )}
               </button>
+
+              {title.inWatchlist && (
+                <select
+                  disabled={watchlistBusy}
+                  value={title.watchlistStatus ?? "PLAN_TO_WATCH"}
+                  onChange={(e) =>
+                    changeWatchlistStatus(e.target.value as WatchlistStatus)
+                  }
+                  className="rounded-full border border-white/20 bg-[#14141e] px-4 py-3 text-xs font-bold text-zinc-200 outline-none focus:border-orange-500"
+                >
+                  {WATCHLIST_STATUSES.map((st) => (
+                    <option key={st} value={st}>
+                      {WATCHLIST_STATUS_LABELS[st]}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
         </div>
@@ -502,6 +555,20 @@ export default function TitleDetailPage() {
           </div>
         </div>
       </section>
+      {/* Related / Similar Titles */}
+      {related.length > 0 && (
+        <section className="mx-auto mt-14 max-w-[1440px] px-4 sm:px-6 lg:px-8">
+          <div className="mb-5 flex items-center gap-3">
+            <div className="h-7 w-1.5 rounded-full bg-cyan-400" />
+            <h2 className="text-2xl font-extrabold text-white">Títulos Similares</h2>
+          </div>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            {related.map((item) => (
+              <TitleCard key={item.id} title={item} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

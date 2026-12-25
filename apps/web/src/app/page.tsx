@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Play, Sparkles } from "lucide-react";
+import { CalendarDays, Play, ShieldCheck, Sparkles } from "lucide-react";
 import {
   formatDuration,
   MEDIA_TYPE_LABELS,
@@ -24,7 +24,9 @@ export default function HomePage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    apiFetch<HomeFeedDTO>("/api/catalog/home")
+    apiFetch<HomeFeedDTO>("/api/catalog/home", {
+      profileId: activeProfile?.id,
+    })
       .then((data) => {
         if (!active) return;
         setFeed(data);
@@ -40,7 +42,7 @@ export default function HomePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [activeProfile?.id]);
 
   useEffect(() => {
     if (!user || !activeProfile) {
@@ -84,12 +86,29 @@ export default function HomePage() {
 
   return (
     <div className="pb-10">
+      {feed.kidsModeActive && (
+        <div className="border-b border-cyan-500/20 bg-cyan-950/40 px-4 py-2 text-center text-xs font-semibold text-cyan-200">
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="h-4 w-4 text-cyan-400" />
+            Modo Kids ativo ({activeProfile?.name}): exibindo apenas obras com
+            classificação até 12+.
+          </span>
+        </div>
+      )}
+
       <HeroBanner titles={feed.featured} />
 
       {/* Quick genre bar */}
       {feed.genres.length > 0 && (
         <section className="mx-auto max-w-[1440px] px-4 pt-8 sm:px-6 lg:px-8">
           <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-2">
+            <Link
+              href="/schedule"
+              className="flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/15 px-4 py-1.5 text-xs font-bold text-emerald-300 ring-1 ring-emerald-500/35 transition hover:bg-emerald-500/25"
+            >
+              <CalendarDays className="h-3.5 w-3.5" />
+              Calendário da Semana
+            </Link>
             <Link
               href="/catalog?type=ANIME"
               className="shrink-0 rounded-full bg-orange-500/20 px-4 py-1.5 text-xs font-bold text-orange-300 ring-1 ring-orange-500/40 transition hover:bg-orange-500/30"
@@ -200,6 +219,15 @@ export default function HomePage() {
             })}
           </div>
         </section>
+      )}
+
+      {feed.recommended && feed.recommended.length > 0 && (
+        <ContentRow
+          title="Recomendados para você"
+          subtitle={`Baseado nos gêneros favoritos do perfil ${activeProfile?.name ?? ""}`}
+          accent="amber"
+          items={feed.recommended}
+        />
       )}
 
       <ContentRow

@@ -3,7 +3,14 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Cpu, Film, LayoutDashboard, ShieldAlert } from "lucide-react";
+import {
+  CalendarDays,
+  Cpu,
+  DownloadCloud,
+  Film,
+  LayoutDashboard,
+  ShieldAlert,
+} from "lucide-react";
 import { useApp } from "@/providers/app-provider";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -41,6 +48,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const links = [
     { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
     { href: "/admin/titles", label: "Animes & Donghuas", icon: Film, exact: false },
+    { href: "/admin/import", label: "Importar AniList", icon: DownloadCloud, exact: false },
+    { href: "/admin/schedule", label: "Calendário", icon: CalendarDays, exact: false },
     { href: "/admin/jobs", label: "Fila FFmpeg / HLS", icon: Cpu, exact: false },
   ];
 

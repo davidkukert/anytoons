@@ -24,6 +24,9 @@ export function Footer() {
           <Link href="/catalog?type=DONGHUA" className="hover:text-white">
             Donghuas
           </Link>
+          <Link href="/schedule" className="hover:text-white">
+            Calendário
+          </Link>
           <Link href="/my-list" className="hover:text-white">
             Minha Lista
           </Link>

@@ -10,11 +10,13 @@ import {
   type GenreDTO,
 } from "@anytoons/shared";
 import { apiFetch } from "@/lib/api";
+import { useApp } from "@/providers/app-provider";
 import { TitleCard } from "@/components/title-card";
 
 function CatalogContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { activeProfile } = useApp();
 
   const [q, setQ] = useState(searchParams.get("q") ?? "");
   const [type, setType] = useState(searchParams.get("type") ?? "");
@@ -57,7 +59,9 @@ function CatalogContent() {
 
     let active = true;
     setLoading(true);
-    apiFetch<CatalogResponseDTO>(`/api/catalog/titles?${params.toString()}`)
+    apiFetch<CatalogResponseDTO>(`/api/catalog/titles?${params.toString()}`, {
+      profileId: activeProfile?.id,
+    })
       .then((data) => {
         if (active) setResult(data);
       })
@@ -72,7 +76,7 @@ function CatalogContent() {
     return () => {
       active = false;
     };
-  }, [q, type, genre, status, year, sort, page]);
+  }, [q, type, genre, status, year, sort, page, activeProfile?.id]);
 
   const updateFilters = (updates: Record<string, string>) => {
     const next = new URLSearchParams(searchParams.toString());

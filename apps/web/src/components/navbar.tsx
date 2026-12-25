@@ -1,10 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Bell,
   Bookmark,
+  CalendarDays,
+  CheckCheck,
   ChevronDown,
   Flame,
   LogOut,
@@ -16,6 +19,8 @@ import {
   Users,
   X,
 } from "lucide-react";
+import type { NotificationDTO } from "@anytoons/shared";
+import { apiFetch } from "@/lib/api";
 import { useApp } from "@/providers/app-provider";
 
 export function Navbar() {
@@ -25,6 +30,48 @@ export function Navbar() {
   const [searchQuery, setSearchQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationDTO[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const loadNotifications = useCallback(async () => {
+    if (!user || !activeProfile) {
+      setNotifications([]);
+      setUnreadCount(0);
+      return;
+    }
+    try {
+      const data = await apiFetch<{
+        notifications: NotificationDTO[];
+        unreadCount: number;
+      }>("/api/notifications", { profileId: activeProfile.id });
+      setNotifications(data.notifications);
+      setUnreadCount(data.unreadCount);
+    } catch {
+      // Ignore silent background polling errors
+    }
+  }, [user, activeProfile]);
+
+  useEffect(() => {
+    loadNotifications();
+    if (!user || !activeProfile) return;
+    const timer = setInterval(loadNotifications, 30000);
+    return () => clearInterval(timer);
+  }, [loadNotifications, user, activeProfile]);
+
+  const markRead = async (id: string) => {
+    await apiFetch(`/api/notifications/${id}/read`, { method: "POST" }).catch(() => {});
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+    );
+    setUnreadCount((c) => Math.max(0, c - 1));
+  };
+
+  const markAllRead = async () => {
+    await apiFetch("/api/notifications/read-all", { method: "POST" }).catch(() => {});
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    setUnreadCount(0);
+  };
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,7 +84,7 @@ export function Navbar() {
     { href: "/", label: "Início" },
     { href: "/catalog?type=ANIME", label: "Animes" },
     { href: "/catalog?type=DONGHUA", label: "Donghuas" },
-    { href: "/catalog", label: "Catálogo" },
+    { href: "/schedule", label: "Calendário" },
     { href: "/my-list", label: "Minha Lista" },
   ];
 
@@ -45,7 +92,7 @@ export function Navbar() {
     <header className="sticky top-0 z-50 border-b border-white/10 bg-[#09090d]/90 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         {/* Brand */}
-        <div className="flex items-center gap-8">
+        <div className="flex items-center gap-7">
           <Link href="/" className="group flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 via-amber-500 to-cyan-400 shadow-lg shadow-orange-500/20 transition-transform group-hover:scale-105">
               <Flame className="h-5 w-5 fill-white text-white" />
@@ -97,24 +144,112 @@ export function Navbar() {
           </nav>
         </div>
 
-        {/* Search + Account */}
-        <div className="flex items-center gap-3">
-          <form onSubmit={handleSearch} className="relative hidden sm:block">
+        {/* Search + Notifications + Account */}
+        <div className="flex items-center gap-2.5">
+          <form onSubmit={handleSearch} className="relative hidden lg:block">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar anime ou donghua..."
-              className="w-48 rounded-full border border-white/10 bg-white/5 py-1.5 pl-9 pr-4 text-sm text-white placeholder-zinc-400 outline-none transition-all focus:w-64 focus:border-orange-500/60 focus:bg-white/10 lg:w-64 lg:focus:w-72"
+              className="w-56 rounded-full border border-white/10 bg-white/5 py-1.5 pl-9 pr-4 text-sm text-white placeholder-zinc-400 outline-none transition-all focus:w-72 focus:border-orange-500/60 focus:bg-white/10"
             />
           </form>
+
+          {user && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifOpen((v) => !v);
+                  setProfileMenuOpen(false);
+                }}
+                className="relative flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 transition hover:border-white/25 hover:bg-white/10 hover:text-white"
+                aria-label="Notificações"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-orange-500 px-1 text-[10px] font-black text-white">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setNotifOpen(false)}
+                  />
+                  <div className="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-2xl border border-white/10 bg-[#14141e] shadow-2xl sm:w-96">
+                    <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+                      <span className="text-sm font-bold text-white">
+                        Notificações {unreadCount > 0 ? `(${unreadCount})` : ""}
+                      </span>
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={markAllRead}
+                          className="flex items-center gap-1 text-xs font-semibold text-orange-400 hover:underline"
+                        >
+                          <CheckCheck className="h-3.5 w-3.5" />
+                          Marcar todas lidas
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="max-h-96 divide-y divide-white/5 overflow-y-auto">
+                      {notifications.length === 0 ? (
+                        <p className="px-4 py-8 text-center text-xs text-zinc-500">
+                          Nenhuma notificação por enquanto.
+                        </p>
+                      ) : (
+                        notifications.map((n) => (
+                          <button
+                            key={n.id}
+                            type="button"
+                            onClick={async () => {
+                              if (!n.read) await markRead(n.id);
+                              setNotifOpen(false);
+                              if (n.actionUrl) router.push(n.actionUrl);
+                            }}
+                            className={`flex w-full flex-col gap-1 px-4 py-3 text-left transition hover:bg-white/5 ${
+                              !n.read ? "bg-orange-500/[0.07]" : ""
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-white">
+                                {n.title}
+                              </span>
+                              {!n.read && (
+                                <span className="h-2 w-2 shrink-0 rounded-full bg-orange-500" />
+                              )}
+                            </div>
+                            <p className="line-clamp-2 text-xs text-zinc-400">
+                              {n.body}
+                            </p>
+                            <span className="text-[10px] text-zinc-500">
+                              {new Date(n.createdAt).toLocaleString("pt-BR")}
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
 
           {user ? (
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setProfileMenuOpen((v) => !v)}
+                onClick={() => {
+                  setProfileMenuOpen((v) => !v);
+                  setNotifOpen(false);
+                }}
                 className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 py-1 pl-1 pr-2.5 text-sm text-zinc-200 transition hover:border-white/25 hover:bg-white/10"
               >
                 <img
@@ -128,6 +263,11 @@ export function Navbar() {
                 <span className="hidden max-w-[100px] truncate font-medium sm:inline">
                   {activeProfile?.name || user.name}
                 </span>
+                {activeProfile?.isKids && (
+                  <span className="hidden rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-cyan-300 sm:inline">
+                    KIDS
+                  </span>
+                )}
                 <ChevronDown className="h-4 w-4 text-zinc-400" />
               </button>
 
@@ -189,6 +329,14 @@ export function Navbar() {
                       >
                         <Users className="h-4 w-4 text-zinc-400" />
                         Gerenciar Perfis
+                      </Link>
+                      <Link
+                        href="/schedule"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-zinc-300 hover:bg-white/5 hover:text-white"
+                      >
+                        <CalendarDays className="h-4 w-4 text-zinc-400" />
+                        Calendário Simulcast
                       </Link>
                       <Link
                         href="/my-list"
@@ -278,6 +426,13 @@ export function Navbar() {
                 {item.label}
               </Link>
             ))}
+            <Link
+              href="/catalog"
+              onClick={() => setMenuOpen(false)}
+              className="rounded-lg px-3 py-2 text-sm font-medium text-zinc-200 hover:bg-white/5"
+            >
+              Explorar Catálogo
+            </Link>
             {user?.role === "admin" && (
               <Link
                 href="/admin"

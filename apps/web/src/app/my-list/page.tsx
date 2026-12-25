@@ -7,8 +7,11 @@ import { Bookmark, Clock, Play, Trash2 } from "lucide-react";
 import {
   formatDuration,
   MEDIA_TYPE_LABELS,
+  WATCHLIST_STATUS_LABELS,
+  WATCHLIST_STATUSES,
   type ContinueWatchingItemDTO,
-  type TitleSummaryDTO,
+  type WatchlistItemDTO,
+  type WatchlistStatus,
 } from "@anytoons/shared";
 import { apiFetch } from "@/lib/api";
 import { useApp } from "@/providers/app-provider";
@@ -20,7 +23,8 @@ function MyListContent() {
   const { user, activeProfile, isAuthLoading } = useApp();
 
   const [tab, setTab] = useState<"watchlist" | "history">(initialTab);
-  const [watchlist, setWatchlist] = useState<TitleSummaryDTO[]>([]);
+  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [watchlist, setWatchlist] = useState<WatchlistItemDTO[]>([]);
   const [history, setHistory] = useState<ContinueWatchingItemDTO[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -32,7 +36,7 @@ function MyListContent() {
     let active = true;
     setLoading(true);
     Promise.all([
-      apiFetch<{ items: TitleSummaryDTO[] }>("/api/watchlist", {
+      apiFetch<{ items: WatchlistItemDTO[] }>("/api/watchlist", {
         profileId: activeProfile.id,
       }),
       apiFetch<{ items: ContinueWatchingItemDTO[] }>("/api/history", {
@@ -52,6 +56,23 @@ function MyListContent() {
       active = false;
     };
   }, [user, activeProfile]);
+
+  const updateStatus = async (titleId: string, listStatus: WatchlistStatus) => {
+    await apiFetch(`/api/watchlist/${titleId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ listStatus }),
+    });
+    setWatchlist((prev) =>
+      prev.map((item) =>
+        item.id === titleId ? { ...item, listStatus } : item
+      )
+    );
+  };
+
+  const removeFromList = async (titleId: string) => {
+    await apiFetch(`/api/watchlist/${titleId}`, { method: "DELETE" });
+    setWatchlist((prev) => prev.filter((item) => item.id !== titleId));
+  };
 
   const removeHistoryItem = async (episodeId: string) => {
     await apiFetch(`/api/history/${episodeId}`, { method: "DELETE" });
@@ -83,6 +104,11 @@ function MyListContent() {
       </div>
     );
   }
+
+  const filteredWatchlist =
+    statusFilter === "ALL"
+      ? watchlist
+      : watchlist.filter((item) => item.listStatus === statusFilter);
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-8">
@@ -122,6 +148,39 @@ function MyListContent() {
         </div>
       </div>
 
+      {tab === "watchlist" && watchlist.length > 0 && (
+        <div className="no-scrollbar mb-6 flex gap-2 overflow-x-auto pb-2">
+          <button
+            type="button"
+            onClick={() => setStatusFilter("ALL")}
+            className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition ${
+              statusFilter === "ALL"
+                ? "bg-orange-500 text-white"
+                : "border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10"
+            }`}
+          >
+            Todos ({watchlist.length})
+          </button>
+          {WATCHLIST_STATUSES.map((st) => {
+            const count = watchlist.filter((w) => w.listStatus === st).length;
+            return (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStatusFilter(st)}
+                className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                  statusFilter === st
+                    ? "bg-orange-500 text-white"
+                    : "border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10"
+                }`}
+              >
+                {WATCHLIST_STATUS_LABELS[st]} ({count})
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {loading ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-5">
           {Array.from({ length: 5 }).map((_, i) => (
@@ -129,11 +188,15 @@ function MyListContent() {
           ))}
         </div>
       ) : tab === "watchlist" ? (
-        watchlist.length === 0 ? (
+        filteredWatchlist.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-white/10 py-20 text-center">
-            <p className="text-lg font-bold text-white">Sua lista está vazia</p>
+            <p className="text-lg font-bold text-white">
+              {watchlist.length === 0
+                ? "Sua lista está vazia"
+                : "Nenhum título com este status"}
+            </p>
             <p className="mt-1 text-sm text-zinc-400">
-              Explore o catálogo e salve Animes e Donghuas para assistir depois.
+              Explore o catálogo e organize seus Animes e Donghuas por status.
             </p>
             <Link
               href="/catalog"
@@ -144,8 +207,33 @@ function MyListContent() {
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-            {watchlist.map((t) => (
-              <TitleCard key={t.id} title={t} />
+            {filteredWatchlist.map((t) => (
+              <div key={t.id} className="flex flex-col gap-2">
+                <TitleCard title={t} />
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={t.listStatus}
+                    onChange={(e) =>
+                      updateStatus(t.id, e.target.value as WatchlistStatus)
+                    }
+                    className="flex-1 rounded-xl border border-white/10 bg-[#12121a] px-2.5 py-1.5 text-[11px] font-semibold text-zinc-200 outline-none focus:border-orange-500"
+                  >
+                    {WATCHLIST_STATUSES.map((st) => (
+                      <option key={st} value={st}>
+                        {WATCHLIST_STATUS_LABELS[st]}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => removeFromList(t.id)}
+                    className="rounded-xl border border-white/10 bg-[#12121a] p-1.5 text-zinc-400 hover:border-rose-500/40 hover:text-rose-400"
+                    title="Remover da lista"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
             ))}
           </div>
         )

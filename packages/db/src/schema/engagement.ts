@@ -2,6 +2,7 @@ import {
   boolean,
   index,
   integer,
+  pgEnum,
   pgTable,
   text,
   timestamp,
@@ -10,6 +11,20 @@ import {
 } from "drizzle-orm/pg-core";
 import { episodes, titles } from "./catalog";
 import { profiles } from "./profiles";
+
+export const watchlistStatusEnum = pgEnum("watchlist_status", [
+  "WATCHING",
+  "PLAN_TO_WATCH",
+  "COMPLETED",
+  "ON_HOLD",
+  "DROPPED",
+]);
+
+export const notificationTypeEnum = pgEnum("notification_type", [
+  "NEW_EPISODE",
+  "COMMENT_REPLY",
+  "SYSTEM",
+]);
 
 export const watchlist = pgTable(
   "watchlist",
@@ -21,7 +36,9 @@ export const watchlist = pgTable(
     titleId: uuid("title_id")
       .notNull()
       .references(() => titles.id, { onDelete: "cascade" }),
+    listStatus: watchlistStatusEnum("list_status").notNull().default("PLAN_TO_WATCH"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     uniqueIndex("watchlist_profile_title_uidx").on(table.profileId, table.titleId),
@@ -94,5 +111,28 @@ export const titleRatings = pgTable(
   (table) => [
     uniqueIndex("title_ratings_profile_title_uidx").on(table.profileId, table.titleId),
     index("title_ratings_title_id_idx").on(table.titleId),
+  ]
+);
+
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    profileId: uuid("profile_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    type: notificationTypeEnum("type").notNull().default("SYSTEM"),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    actionUrl: text("action_url"),
+    read: boolean("read").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("notifications_profile_read_idx").on(
+      table.profileId,
+      table.read,
+      table.createdAt
+    ),
   ]
 );

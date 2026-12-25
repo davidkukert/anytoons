@@ -6,6 +6,7 @@ import {
   desc,
   episodeComments,
   eq,
+  notifications,
   profiles,
   sql,
   titleRatings,
@@ -91,6 +92,25 @@ export const communityRoutes = new Elysia({ prefix: "/api/community" })
           isSpoiler: body.isSpoiler ?? false,
         })
         .returning();
+
+      // Notify parent comment author on reply
+      if (body.parentId) {
+        const parentComment = await db.query.episodeComments.findFirst({
+          where: eq(episodeComments.id, body.parentId),
+        });
+        if (parentComment && parentComment.profileId !== activeProfile.id) {
+          await db
+            .insert(notifications)
+            .values({
+              profileId: parentComment.profileId,
+              type: "COMMENT_REPLY",
+              title: `${activeProfile.name} respondeu seu comentário`,
+              body: body.content.trim().slice(0, 140),
+              actionUrl: `/watch/${params.episodeId}`,
+            })
+            .catch(() => {});
+        }
+      }
 
       set.status = 201;
       return {

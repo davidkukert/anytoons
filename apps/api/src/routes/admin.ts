@@ -8,15 +8,24 @@ import {
   episodeSubtitles,
   episodes,
   eq,
+  genres,
   inArray,
   mediaJobs,
+  notifications,
+  scheduleEntries,
   seasons,
   sql,
   titleGenres,
   titles,
   user,
+  watchlist,
 } from "@anytoons/db";
 import { slugify } from "@anytoons/shared";
+import {
+  fetchAniListMediaById,
+  mapAniListGenre,
+  searchAniListMedia,
+} from "../lib/anilist";
 import { createPresignedUploadUrl, getStorageStatus } from "../lib/storage";
 import { getOptionalAuth } from "../middleware/auth";
 import { hydrateTitleSummaries } from "./catalog";
@@ -422,6 +431,30 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
         .set({ updatedAt: new Date() })
         .where(eq(titles.id, seasonRow.titleId));
 
+      // Notify all profiles that have this title in their watchlist
+      const [parentTitle, watchers] = await Promise.all([
+        db.query.titles.findFirst({ where: eq(titles.id, seasonRow.titleId) }),
+        db
+          .select({ profileId: watchlist.profileId })
+          .from(watchlist)
+          .where(eq(watchlist.titleId, seasonRow.titleId)),
+      ]);
+
+      if (parentTitle && watchers.length > 0) {
+        await db
+          .insert(notifications)
+          .values(
+            watchers.map((w) => ({
+              profileId: w.profileId,
+              type: "NEW_EPISODE" as const,
+              title: `Novo episódio de ${parentTitle.title}!`,
+              body: `T${seasonRow.seasonNumber} Ep ${createdEp.episodeNumber}: ${createdEp.title}`,
+              actionUrl: `/watch/${createdEp.id}`,
+            }))
+          )
+          .catch(() => {});
+      }
+
       set.status = 201;
       return { episode: createdEp, job: queuedJob };
     },
@@ -706,5 +739,210 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
     if (err) return err;
 
     await db.delete(mediaJobs).where(eq(mediaJobs.id, params.id));
+    return { ok: true };
+  })
+  .get(
+    "/anilist/search",
+    async ({ request, query, set }) => {
+      const err = await ensureAdmin(request, set);
+      if (err) return err;
+
+      const existingTitles = await db
+        .select({ id: titles.id, anilistId: titles.anilistId })
+        .from(titles);
+      const importedMap = new Map<number, string>();
+      for (const row of existingTitles) {
+        if (row.anilistId) importedMap.set(row.anilistId, row.id);
+      }
+
+      try {
+        const type =
+          query.type === "ANIME" || query.type === "DONGHUA" ? query.type : "";
+        const results = await searchAniListMedia({
+          query: query.q,
+          type,
+          page: Number(query.page ?? 1),
+          importedMap,
+        });
+        return { results };
+      } catch (error) {
+        set.status = 502;
+        return {
+          error:
+            error instanceof Error
+              ? error.message
+              : "Erro ao consultar AniList API.",
+        };
+      }
+    },
+    {
+      query: t.Object({
+        q: t.Optional(t.String()),
+        type: t.Optional(t.String()),
+        page: t.Optional(t.String()),
+      }),
+    }
+  )
+  .post(
+    "/anilist/import",
+    async ({ request, body, set }) => {
+      const err = await ensureAdmin(request, set);
+      if (err) return err;
+
+      const already = await db.query.titles.findFirst({
+        where: eq(titles.anilistId, body.anilistId),
+      });
+      if (already) {
+        return { title: already, alreadyExisted: true };
+      }
+
+      const media = await fetchAniListMediaById(body.anilistId, new Map());
+      if (!media) {
+        set.status = 404;
+        return { error: "Título não encontrado no AniList." };
+      }
+
+      const baseSlug = slugify(media.title) || `anilist-${media.anilistId}`;
+      const existingSlug = await db.query.titles.findFirst({
+        where: eq(titles.slug, baseSlug),
+      });
+      const finalSlug = existingSlug ? `${baseSlug}-${media.anilistId}` : baseSlug;
+
+      const [createdTitle] = await db
+        .insert(titles)
+        .values({
+          slug: finalSlug,
+          anilistId: media.anilistId,
+          title: media.title,
+          originalTitle: media.originalTitle,
+          type: media.type,
+          status: media.status,
+          synopsis: media.synopsis,
+          posterUrl: media.posterUrl,
+          bannerUrl: media.bannerUrl,
+          trailerUrl: media.trailerUrl,
+          releaseYear: media.releaseYear,
+          studio: media.studio,
+          country: media.country,
+          ageRating: body.ageRating ?? "14",
+          featured: body.featured ?? false,
+          averageRating: media.averageScore ?? 0,
+        })
+        .returning();
+
+      // Map or create genres
+      const genreIds: string[] = [];
+      for (const engGenre of media.genres) {
+        const mapped = mapAniListGenre(engGenre);
+        const existingGenre = await db.query.genres.findFirst({
+          where: eq(genres.slug, mapped.slug),
+        });
+        if (existingGenre) {
+          genreIds.push(existingGenre.id);
+        } else {
+          const [newGenre] = await db
+            .insert(genres)
+            .values({ slug: mapped.slug, name: mapped.name })
+            .onConflictDoNothing()
+            .returning();
+          if (newGenre) genreIds.push(newGenre.id);
+        }
+      }
+
+      if (genreIds.length > 0) {
+        await db
+          .insert(titleGenres)
+          .values(genreIds.map((genreId) => ({ titleId: createdTitle.id, genreId })))
+          .onConflictDoNothing();
+      }
+
+      // Create Season 1 automatically so admin can start uploading episodes right away
+      await db.insert(seasons).values({
+        titleId: createdTitle.id,
+        seasonNumber: 1,
+        name: "Temporada 1",
+        releaseYear: media.releaseYear,
+      });
+
+      set.status = 201;
+      return { title: createdTitle, alreadyExisted: false };
+    },
+    {
+      body: t.Object({
+        anilistId: t.Number(),
+        ageRating: t.Optional(t.String()),
+        featured: t.Optional(t.Boolean()),
+      }),
+    }
+  )
+  .get("/schedule", async ({ request, set }) => {
+    const err = await ensureAdmin(request, set);
+    if (err) return err;
+
+    const entries = await db
+      .select()
+      .from(scheduleEntries)
+      .orderBy(asc(scheduleEntries.dayOfWeek), asc(scheduleEntries.airTime));
+
+    if (entries.length === 0) return { entries: [] };
+
+    const titleRows = await db
+      .select()
+      .from(titles)
+      .where(
+        inArray(
+          titles.id,
+          [...new Set(entries.map((e) => e.titleId))]
+        )
+      );
+    const hydrated = await hydrateTitleSummaries(titleRows);
+    const titleMap = new Map(hydrated.map((t) => [t.id, t]));
+
+    return {
+      entries: entries
+        .map((e) => {
+          const title = titleMap.get(e.titleId);
+          if (!title) return null;
+          return { ...e, title };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x)),
+    };
+  })
+  .post(
+    "/schedule",
+    async ({ request, body, set }) => {
+      const err = await ensureAdmin(request, set);
+      if (err) return err;
+
+      const [created] = await db
+        .insert(scheduleEntries)
+        .values({
+          titleId: body.titleId,
+          dayOfWeek: Math.max(0, Math.min(6, Math.floor(body.dayOfWeek))),
+          airTime: body.airTime.trim() || "12:00",
+          nextEpisodeNumber: body.nextEpisodeNumber ?? null,
+          note: body.note?.trim() || null,
+          active: true,
+        })
+        .returning();
+
+      set.status = 201;
+      return { entry: created };
+    },
+    {
+      body: t.Object({
+        titleId: t.String(),
+        dayOfWeek: t.Number({ minimum: 0, maximum: 6 }),
+        airTime: t.String(),
+        nextEpisodeNumber: t.Optional(t.Union([t.Number(), t.Null()])),
+        note: t.Optional(t.String()),
+      }),
+    }
+  )
+  .delete("/schedule/:id", async ({ request, params, set }) => {
+    const err = await ensureAdmin(request, set);
+    if (err) return err;
+
+    await db.delete(scheduleEntries).where(eq(scheduleEntries.id, params.id));
     return { ok: true };
   });

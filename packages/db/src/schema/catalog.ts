@@ -34,6 +34,7 @@ export const titles = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     slug: text("slug").notNull().unique(),
+    anilistId: integer("anilist_id").unique(),
     title: text("title").notNull(),
     originalTitle: text("original_title"),
     type: mediaTypeEnum("type").notNull(),
@@ -156,4 +157,25 @@ export const episodeSubtitles = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index("episode_subtitles_episode_id_idx").on(table.episodeId)]
+);
+
+export const scheduleEntries = pgTable(
+  "schedule_entries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    titleId: uuid("title_id")
+      .notNull()
+      .references(() => titles.id, { onDelete: "cascade" }),
+    dayOfWeek: integer("day_of_week").notNull(),
+    airTime: text("air_time").notNull().default("12:00"),
+    nextEpisodeNumber: integer("next_episode_number"),
+    note: text("note"),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("schedule_entries_day_active_idx").on(table.dayOfWeek, table.active),
+    index("schedule_entries_title_id_idx").on(table.titleId),
+  ]
 );

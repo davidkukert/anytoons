@@ -8,7 +8,9 @@ import {
   episodeSources,
   episodeSubtitles,
   genres,
+  notifications,
   profiles,
+  scheduleEntries,
   seasons,
   titleGenres,
   titleRatings,
@@ -831,11 +833,35 @@ async function seed() {
     await db
       .insert(watchlist)
       .values(
-        [firstTitleId, secondTitleId]
-          .filter((id): id is string => Boolean(id))
-          .map((titleId) => ({ profileId: demoProfileId!, titleId }))
+        [
+          { profileId: demoProfileId, titleId: firstTitleId, listStatus: "WATCHING" as const },
+          ...(secondTitleId
+            ? [
+                {
+                  profileId: demoProfileId,
+                  titleId: secondTitleId,
+                  listStatus: "PLAN_TO_WATCH" as const,
+                },
+              ]
+            : []),
+        ]
       )
       .onConflictDoNothing();
+
+    const existingNotifs = await db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.profileId, demoProfileId));
+    if (existingNotifs.length === 0) {
+      await db.insert(notifications).values({
+        profileId: demoProfileId,
+        type: "NEW_EPISODE",
+        title: "Novo episódio disponível!",
+        body: "Soul Land (Douluo Dalu) — Episódio 3 já está disponível para assistir.",
+        actionUrl: `/watch/${firstEpisodeId}`,
+        read: false,
+      });
+    }
 
     await db
       .insert(watchHistory)
@@ -884,6 +910,42 @@ async function seed() {
         review: "Um dos melhores donghuas de cultivo já feitos!",
       })
       .onConflictDoNothing();
+  }
+
+  // 5. Seed Weekly Simulcast Schedule (idempotent)
+  const existingSchedule = await db.select().from(scheduleEntries);
+  if (existingSchedule.length === 0) {
+    const allTitles = await db.select().from(titles);
+    const bySlug = new Map(allTitles.map((t) => [t.slug, t.id]));
+    const scheduleSeed = [
+      { slug: "renegade-immortal-xian-ni", dayOfWeek: 1, airTime: "10:00", nextEpisodeNumber: 3, note: "Simulcast China" },
+      { slug: "swallowed-star-tunshi-xingkong", dayOfWeek: 2, airTime: "10:00", nextEpisodeNumber: 2, note: "Simulcast China" },
+      { slug: "link-click-shiguang-dailiren", dayOfWeek: 4, airTime: "11:00", nextEpisodeNumber: 3, note: "Novo episódio legendado" },
+      { slug: "frieren-beyond-journeys-end", dayOfWeek: 5, airTime: "13:00", nextEpisodeNumber: 4, note: "Simulcast Japão" },
+      { slug: "solo-leveling", dayOfWeek: 6, airTime: "14:30", nextEpisodeNumber: 3, note: "Simulcast Japão" },
+      { slug: "battle-through-the-heavens", dayOfWeek: 0, airTime: "10:00", nextEpisodeNumber: 3, note: "Simulcast China" },
+      { slug: "the-apothecary-diaries", dayOfWeek: 6, airTime: "15:00", nextEpisodeNumber: 2, note: "Simulcast Japão" },
+    ];
+
+    const toInsert = scheduleSeed
+      .map((item) => {
+        const titleId = bySlug.get(item.slug);
+        if (!titleId) return null;
+        return {
+          titleId,
+          dayOfWeek: item.dayOfWeek,
+          airTime: item.airTime,
+          nextEpisodeNumber: item.nextEpisodeNumber,
+          note: item.note,
+          active: true,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+    if (toInsert.length > 0) {
+      await db.insert(scheduleEntries).values(toInsert);
+      console.log(`✅ ${toInsert.length} lançamentos adicionados ao Calendário Simulcast.`);
+    }
   }
 
   console.log(`✅ ${SEED_TITLES.length} títulos (Animes e Donghuas) com temporadas, episódios e fontes HLS/MP4 prontos!`);
