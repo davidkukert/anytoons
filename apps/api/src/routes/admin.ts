@@ -1,0 +1,526 @@
+import { Elysia, t } from "elysia";
+import {
+  asc,
+  db,
+  desc,
+  episodeComments,
+  episodeSources,
+  episodeSubtitles,
+  episodes,
+  eq,
+  seasons,
+  sql,
+  titleGenres,
+  titles,
+  user,
+} from "@anytoons/db";
+import { slugify } from "@anytoons/shared";
+import { createPresignedUploadUrl } from "../lib/storage";
+import { getOptionalAuth } from "../middleware/auth";
+import { hydrateTitleSummaries } from "./catalog";
+
+async function ensureAdmin(request: Request, set: { status?: number | string }) {
+  const authCtx = await getOptionalAuth(request);
+  if (!authCtx) {
+    set.status = 401;
+    return { error: "Não autenticado." };
+  }
+  if (authCtx.user.role !== "admin") {
+    set.status = 403;
+    return { error: "Acesso restrito a administradores." };
+  }
+  return null;
+}
+
+export const adminRoutes = new Elysia({ prefix: "/api/admin" })
+  .get("/stats", async ({ request, set }) => {
+    const err = await ensureAdmin(request, set);
+    if (err) return err;
+
+    const [titleAgg, animeAgg, donghuaAgg, epAgg, userAgg, commentAgg] = await Promise.all([
+      db
+        .select({
+          count: sql<number>`count(*)::int`,
+          views: sql<number>`coalesce(sum(${titles.viewsCount}), 0)::int`,
+        })
+        .from(titles),
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(titles)
+        .where(eq(titles.type, "ANIME")),
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(titles)
+        .where(eq(titles.type, "DONGHUA")),
+      db.select({ count: sql<number>`count(*)::int` }).from(episodes),
+      db.select({ count: sql<number>`count(*)::int` }).from(user),
+      db.select({ count: sql<number>`count(*)::int` }).from(episodeComments),
+    ]);
+
+    return {
+      titlesCount: titleAgg[0]?.count ?? 0,
+      animesCount: animeAgg[0]?.count ?? 0,
+      donghuasCount: donghuaAgg[0]?.count ?? 0,
+      episodesCount: epAgg[0]?.count ?? 0,
+      usersCount: userAgg[0]?.count ?? 0,
+      commentsCount: commentAgg[0]?.count ?? 0,
+      totalViews: titleAgg[0]?.views ?? 0,
+    };
+  })
+  .get("/titles", async ({ request, set }) => {
+    const err = await ensureAdmin(request, set);
+    if (err) return err;
+
+    const rows = await db.select().from(titles).orderBy(desc(titles.createdAt));
+    const hydrated = await hydrateTitleSummaries(rows);
+    return { titles: hydrated };
+  })
+  .get("/titles/:id", async ({ request, params, set }) => {
+    const err = await ensureAdmin(request, set);
+    if (err) return err;
+
+    const titleRow = await db.query.titles.findFirst({
+      where: eq(titles.id, params.id),
+    });
+    if (!titleRow) {
+      set.status = 404;
+      return { error: "Título não encontrado." };
+    }
+
+    const [summaryList, seasonRows, episodeRows, allSources, allSubtitles] = await Promise.all([
+      hydrateTitleSummaries([titleRow]),
+      db
+        .select()
+        .from(seasons)
+        .where(eq(seasons.titleId, titleRow.id))
+        .orderBy(asc(seasons.seasonNumber)),
+      db
+        .select()
+        .from(episodes)
+        .where(eq(episodes.titleId, titleRow.id))
+        .orderBy(asc(episodes.episodeNumber)),
+      db.select().from(episodeSources),
+      db.select().from(episodeSubtitles),
+    ]);
+
+    const sourcesByEp = new Map<string, (typeof episodeSources.$inferSelect)[]>();
+    for (const src of allSources) {
+      const list = sourcesByEp.get(src.episodeId) ?? [];
+      list.push(src);
+      sourcesByEp.set(src.episodeId, list);
+    }
+
+    const subsByEp = new Map<string, (typeof episodeSubtitles.$inferSelect)[]>();
+    for (const sub of allSubtitles) {
+      const list = subsByEp.get(sub.episodeId) ?? [];
+      list.push(sub);
+      subsByEp.set(sub.episodeId, list);
+    }
+
+    return {
+      title: {
+        ...summaryList[0],
+        trailerUrl: titleRow.trailerUrl,
+        featuredOrder: titleRow.featuredOrder,
+        seasons: seasonRows.map((s) => ({
+          ...s,
+          episodes: episodeRows
+            .filter((e) => e.seasonId === s.id)
+            .map((e) => ({
+              ...e,
+              sources: sourcesByEp.get(e.id) ?? [],
+              subtitles: subsByEp.get(e.id) ?? [],
+            })),
+        })),
+      },
+    };
+  })
+  .post(
+    "/titles",
+    async ({ request, body, set }) => {
+      const err = await ensureAdmin(request, set);
+      if (err) return err;
+
+      const baseSlug = body.slug?.trim() ? slugify(body.slug) : slugify(body.title);
+      const uniqueSlug = baseSlug || `title-${Date.now()}`;
+
+      const [created] = await db
+        .insert(titles)
+        .values({
+          slug: uniqueSlug,
+          title: body.title.trim(),
+          originalTitle: body.originalTitle?.trim() || null,
+          type: body.type,
+          status: body.status ?? "ONGOING",
+          synopsis: body.synopsis.trim(),
+          posterUrl: body.posterUrl.trim(),
+          bannerUrl: body.bannerUrl.trim(),
+          trailerUrl: body.trailerUrl?.trim() || null,
+          releaseYear: body.releaseYear,
+          studio: body.studio?.trim() || null,
+          country: body.country ?? (body.type === "DONGHUA" ? "CN" : "JP"),
+          ageRating: body.ageRating ?? "14",
+          featured: body.featured ?? false,
+          featuredOrder: body.featuredOrder ?? 0,
+        })
+        .returning();
+
+      if (body.genreIds && body.genreIds.length > 0) {
+        await db
+          .insert(titleGenres)
+          .values(body.genreIds.map((genreId) => ({ titleId: created.id, genreId })))
+          .onConflictDoNothing();
+      }
+
+      set.status = 201;
+      return { title: created };
+    },
+    {
+      body: t.Object({
+        title: t.String({ minLength: 1 }),
+        slug: t.Optional(t.String()),
+        originalTitle: t.Optional(t.String()),
+        type: t.Union([t.Literal("ANIME"), t.Literal("DONGHUA")]),
+        status: t.Optional(
+          t.Union([
+            t.Literal("ONGOING"),
+            t.Literal("COMPLETED"),
+            t.Literal("UPCOMING"),
+            t.Literal("HIATUS"),
+          ])
+        ),
+        synopsis: t.String({ minLength: 1 }),
+        posterUrl: t.String({ minLength: 1 }),
+        bannerUrl: t.String({ minLength: 1 }),
+        trailerUrl: t.Optional(t.String()),
+        releaseYear: t.Number(),
+        studio: t.Optional(t.String()),
+        country: t.Optional(t.String()),
+        ageRating: t.Optional(t.String()),
+        featured: t.Optional(t.Boolean()),
+        featuredOrder: t.Optional(t.Number()),
+        genreIds: t.Optional(t.Array(t.String())),
+      }),
+    }
+  )
+  .patch(
+    "/titles/:id",
+    async ({ request, params, body, set }) => {
+      const err = await ensureAdmin(request, set);
+      if (err) return err;
+
+      const [updated] = await db
+        .update(titles)
+        .set({
+          ...(body.title !== undefined ? { title: body.title.trim() } : {}),
+          ...(body.originalTitle !== undefined
+            ? { originalTitle: body.originalTitle || null }
+            : {}),
+          ...(body.type !== undefined ? { type: body.type } : {}),
+          ...(body.status !== undefined ? { status: body.status } : {}),
+          ...(body.synopsis !== undefined ? { synopsis: body.synopsis.trim() } : {}),
+          ...(body.posterUrl !== undefined ? { posterUrl: body.posterUrl.trim() } : {}),
+          ...(body.bannerUrl !== undefined ? { bannerUrl: body.bannerUrl.trim() } : {}),
+          ...(body.trailerUrl !== undefined ? { trailerUrl: body.trailerUrl || null } : {}),
+          ...(body.releaseYear !== undefined ? { releaseYear: body.releaseYear } : {}),
+          ...(body.studio !== undefined ? { studio: body.studio || null } : {}),
+          ...(body.country !== undefined ? { country: body.country } : {}),
+          ...(body.ageRating !== undefined ? { ageRating: body.ageRating } : {}),
+          ...(body.featured !== undefined ? { featured: body.featured } : {}),
+          ...(body.featuredOrder !== undefined
+            ? { featuredOrder: body.featuredOrder }
+            : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(titles.id, params.id))
+        .returning();
+
+      if (!updated) {
+        set.status = 404;
+        return { error: "Título não encontrado." };
+      }
+
+      if (body.genreIds) {
+        await db.delete(titleGenres).where(eq(titleGenres.titleId, params.id));
+        if (body.genreIds.length > 0) {
+          await db
+            .insert(titleGenres)
+            .values(body.genreIds.map((genreId) => ({ titleId: params.id, genreId })))
+            .onConflictDoNothing();
+        }
+      }
+
+      return { title: updated };
+    },
+    {
+      body: t.Object({
+        title: t.Optional(t.String()),
+        originalTitle: t.Optional(t.String()),
+        type: t.Optional(t.Union([t.Literal("ANIME"), t.Literal("DONGHUA")])),
+        status: t.Optional(
+          t.Union([
+            t.Literal("ONGOING"),
+            t.Literal("COMPLETED"),
+            t.Literal("UPCOMING"),
+            t.Literal("HIATUS"),
+          ])
+        ),
+        synopsis: t.Optional(t.String()),
+        posterUrl: t.Optional(t.String()),
+        bannerUrl: t.Optional(t.String()),
+        trailerUrl: t.Optional(t.String()),
+        releaseYear: t.Optional(t.Number()),
+        studio: t.Optional(t.String()),
+        country: t.Optional(t.String()),
+        ageRating: t.Optional(t.String()),
+        featured: t.Optional(t.Boolean()),
+        featuredOrder: t.Optional(t.Number()),
+        genreIds: t.Optional(t.Array(t.String())),
+      }),
+    }
+  )
+  .delete("/titles/:id", async ({ request, params, set }) => {
+    const err = await ensureAdmin(request, set);
+    if (err) return err;
+
+    const [deleted] = await db.delete(titles).where(eq(titles.id, params.id)).returning();
+    if (!deleted) {
+      set.status = 404;
+      return { error: "Título não encontrado." };
+    }
+    return { ok: true };
+  })
+  .post(
+    "/titles/:titleId/seasons",
+    async ({ request, params, body, set }) => {
+      const err = await ensureAdmin(request, set);
+      if (err) return err;
+
+      const [created] = await db
+        .insert(seasons)
+        .values({
+          titleId: params.titleId,
+          seasonNumber: body.seasonNumber,
+          name: body.name.trim(),
+          synopsis: body.synopsis?.trim() || null,
+          releaseYear: body.releaseYear ?? null,
+        })
+        .returning();
+
+      set.status = 201;
+      return { season: created };
+    },
+    {
+      body: t.Object({
+        seasonNumber: t.Number({ minimum: 1 }),
+        name: t.String({ minLength: 1 }),
+        synopsis: t.Optional(t.String()),
+        releaseYear: t.Optional(t.Number()),
+      }),
+    }
+  )
+  .delete("/seasons/:seasonId", async ({ request, params, set }) => {
+    const err = await ensureAdmin(request, set);
+    if (err) return err;
+
+    await db.delete(seasons).where(eq(seasons.id, params.seasonId));
+    return { ok: true };
+  })
+  .post(
+    "/seasons/:seasonId/episodes",
+    async ({ request, params, body, set }) => {
+      const err = await ensureAdmin(request, set);
+      if (err) return err;
+
+      const seasonRow = await db.query.seasons.findFirst({
+        where: eq(seasons.id, params.seasonId),
+      });
+      if (!seasonRow) {
+        set.status = 404;
+        return { error: "Temporada não encontrada." };
+      }
+
+      const [createdEp] = await db
+        .insert(episodes)
+        .values({
+          titleId: seasonRow.titleId,
+          seasonId: seasonRow.id,
+          episodeNumber: body.episodeNumber,
+          title: body.title.trim(),
+          synopsis: body.synopsis?.trim() || null,
+          thumbnailUrl: body.thumbnailUrl?.trim() || null,
+          durationSeconds: body.durationSeconds ?? 1440,
+          introStartSeconds: body.introStartSeconds ?? null,
+          introEndSeconds: body.introEndSeconds ?? null,
+          airDate: body.airDate || null,
+        })
+        .returning();
+
+      if (body.videoUrl?.trim()) {
+        await db.insert(episodeSources).values({
+          episodeId: createdEp.id,
+          label: body.sourceLabel?.trim() || "Fonte Principal",
+          quality: body.quality || "Auto",
+          format: body.videoFormat ?? (body.videoUrl.includes(".m3u8") ? "HLS" : "MP4"),
+          audioType: body.audioType ?? "SUB",
+          url: body.videoUrl.trim(),
+          storageKey: body.storageKey || null,
+          isDefault: true,
+        });
+      }
+
+      if (body.subtitleUrl?.trim()) {
+        await db.insert(episodeSubtitles).values({
+          episodeId: createdEp.id,
+          languageCode: body.subtitleLanguage || "pt-BR",
+          label: body.subtitleLabel || "Português (Brasil)",
+          url: body.subtitleUrl.trim(),
+          isDefault: true,
+        });
+      }
+
+      await db
+        .update(titles)
+        .set({ updatedAt: new Date() })
+        .where(eq(titles.id, seasonRow.titleId));
+
+      set.status = 201;
+      return { episode: createdEp };
+    },
+    {
+      body: t.Object({
+        episodeNumber: t.Number({ minimum: 1 }),
+        title: t.String({ minLength: 1 }),
+        synopsis: t.Optional(t.String()),
+        thumbnailUrl: t.Optional(t.String()),
+        durationSeconds: t.Optional(t.Number()),
+        introStartSeconds: t.Optional(t.Number()),
+        introEndSeconds: t.Optional(t.Number()),
+        airDate: t.Optional(t.String()),
+        videoUrl: t.Optional(t.String()),
+        sourceLabel: t.Optional(t.String()),
+        quality: t.Optional(t.String()),
+        videoFormat: t.Optional(t.Union([t.Literal("HLS"), t.Literal("MP4")])),
+        audioType: t.Optional(
+          t.Union([t.Literal("SUB"), t.Literal("DUB"), t.Literal("RAW")])
+        ),
+        storageKey: t.Optional(t.String()),
+        subtitleUrl: t.Optional(t.String()),
+        subtitleLanguage: t.Optional(t.String()),
+        subtitleLabel: t.Optional(t.String()),
+      }),
+    }
+  )
+  .delete("/episodes/:episodeId", async ({ request, params, set }) => {
+    const err = await ensureAdmin(request, set);
+    if (err) return err;
+
+    await db.delete(episodes).where(eq(episodes.id, params.episodeId));
+    return { ok: true };
+  })
+  .post(
+    "/episodes/:episodeId/sources",
+    async ({ request, params, body, set }) => {
+      const err = await ensureAdmin(request, set);
+      if (err) return err;
+
+      const [created] = await db
+        .insert(episodeSources)
+        .values({
+          episodeId: params.episodeId,
+          label: body.label.trim(),
+          quality: body.quality || "Auto",
+          format: body.format,
+          audioType: body.audioType,
+          url: body.url.trim(),
+          storageKey: body.storageKey || null,
+          isDefault: body.isDefault ?? false,
+        })
+        .returning();
+
+      set.status = 201;
+      return { source: created };
+    },
+    {
+      body: t.Object({
+        label: t.String({ minLength: 1 }),
+        quality: t.Optional(t.String()),
+        format: t.Union([t.Literal("HLS"), t.Literal("MP4")]),
+        audioType: t.Union([t.Literal("SUB"), t.Literal("DUB"), t.Literal("RAW")]),
+        url: t.String({ minLength: 1 }),
+        storageKey: t.Optional(t.String()),
+        isDefault: t.Optional(t.Boolean()),
+      }),
+    }
+  )
+  .delete("/sources/:sourceId", async ({ request, params, set }) => {
+    const err = await ensureAdmin(request, set);
+    if (err) return err;
+
+    await db.delete(episodeSources).where(eq(episodeSources.id, params.sourceId));
+    return { ok: true };
+  })
+  .post(
+    "/episodes/:episodeId/subtitles",
+    async ({ request, params, body, set }) => {
+      const err = await ensureAdmin(request, set);
+      if (err) return err;
+
+      const [created] = await db
+        .insert(episodeSubtitles)
+        .values({
+          episodeId: params.episodeId,
+          languageCode: body.languageCode.trim(),
+          label: body.label.trim(),
+          url: body.url.trim(),
+          storageKey: body.storageKey || null,
+          isDefault: body.isDefault ?? false,
+        })
+        .returning();
+
+      set.status = 201;
+      return { subtitle: created };
+    },
+    {
+      body: t.Object({
+        languageCode: t.String({ minLength: 2 }),
+        label: t.String({ minLength: 1 }),
+        url: t.String({ minLength: 1 }),
+        storageKey: t.Optional(t.String()),
+        isDefault: t.Optional(t.Boolean()),
+      }),
+    }
+  )
+  .delete("/subtitles/:subtitleId", async ({ request, params, set }) => {
+    const err = await ensureAdmin(request, set);
+    if (err) return err;
+
+    await db.delete(episodeSubtitles).where(eq(episodeSubtitles.id, params.subtitleId));
+    return { ok: true };
+  })
+  .post(
+    "/storage/presign",
+    async ({ request, body, set }) => {
+      const err = await ensureAdmin(request, set);
+      if (err) return err;
+
+      return createPresignedUploadUrl({
+        folder: body.folder,
+        filename: body.filename,
+        contentType: body.contentType,
+      });
+    },
+    {
+      body: t.Object({
+        folder: t.Union([
+          t.Literal("posters"),
+          t.Literal("banners"),
+          t.Literal("thumbnails"),
+          t.Literal("videos"),
+          t.Literal("subtitles"),
+        ]),
+        filename: t.String({ minLength: 1 }),
+        contentType: t.String({ minLength: 1 }),
+      }),
+    }
+  );

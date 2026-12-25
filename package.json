@@ -1,0 +1,28 @@
+{
+  "name": "anytoons",
+  "private": true,
+  "packageManager": "bun@1.5.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:api": "bun run --filter @anytoons/api dev",
+    "dev:web": "bun run --filter @anytoons/web dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "db:generate": "bun run --filter @anytoons/db generate",
+    "db:migrate": "bun run --filter @anytoons/db migrate",
+    "db:push": "bun run --filter @anytoons/db push",
+    "db:studio": "bun run --filter @anytoons/db studio",
+    "db:seed": "bun run --filter @anytoons/db seed",
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "turbo": "^2.5.0",
+    "typescript": "^5.8.0"
+  }
+}
